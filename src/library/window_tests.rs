@@ -13,11 +13,13 @@ use marslight::{
 };
 use std::{
     cell::Cell,
+    io::Write,
     net::TcpListener,
     rc::Rc,
     sync::{
         Mutex,
         atomic::{AtomicU32, Ordering},
+        mpsc::{self, RecvTimeoutError, Sender},
     },
     time::{Duration, Instant},
 };
@@ -51,8 +53,23 @@ struct Computer {
     host: TestHost,
     address: String,
     state: Arc<State>,
-    /// Takes the connection of a stream and then says nothing.
-    streams: Cell<Option<TcpListener>>,
+    /// Its streams keep connecting until this is dropped.
+    streams: Cell<Option<Sender<()>>>,
+}
+
+/// Takes the connections of streams and never finishes an answer. A stream gives
+/// up after 15 seconds of silence, and a slow machine needs longer for a test.
+fn answer_without_end(listener: TcpListener) -> Sender<()> {
+    listener.set_nonblocking(true).unwrap();
+    let (streams, ended) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut connections = Vec::new();
+        while ended.recv_timeout(Duration::from_secs(1)) == Err(RecvTimeoutError::Timeout) {
+            connections.extend(listener.incoming().map_while(Result::ok));
+            connections.retain(|mut connection| connection.write_all(b"R").is_ok());
+        }
+    });
+    streams
 }
 
 impl Computer {
@@ -103,7 +120,7 @@ impl Computer {
             address: format!("{address}:{}", host.address.ports().http),
             host,
             state,
-            streams: Cell::new(Some(streams)),
+            streams: Cell::new(Some(answer_without_end(streams))),
         }
     }
 
@@ -637,7 +654,7 @@ mod streams {
     }
 
     /// Opens a stream. The computer has answered its launch and leaves the rest
-    /// of the connection open for 15 seconds.
+    /// of the connection open until the test ends.
     async fn connect(window: &mut TestWindow, host: &str) -> Entity<Player> {
         let player = window.update(|library, window, cx| {
             let target = target(library, host);
