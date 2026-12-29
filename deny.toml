@@ -31,6 +31,9 @@ exceptions = [
     { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
     # File-level copyleft with a GPL-compatible secondary licence clause.
     { crate = "option-ext", allow = ["MPL-2.0"] },
+    # In neither package. cargo-deny joins the graphs of both targets, and only
+    # GPUI for Linux uses the font library that needs this crate on Windows.
+    { crate = "dwrote", allow = ["MPL-2.0"] },
     { crate = "marslight", allow = ["GPL-3.0-or-later"] },
 ]
 
