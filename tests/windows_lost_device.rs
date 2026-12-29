@@ -4,9 +4,19 @@
 #![cfg(all(windows, debug_assertions))]
 
 use gpui::{RendererProbe, SharedPicture};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+/// Where the Graphics Tools of Windows are installed, a debug build lists the
+/// objects of a device that goes away. The list crashes the process if another
+/// thread creates or frees such objects meanwhile.
+fn one_at_a_time() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// With and without DirectComposition, which GPUI can leave out.
 fn each_kind_of_window(test: impl Fn(RendererProbe)) {
+    let _turn = one_at_a_time();
     for disable_direct_composition in [false, true] {
         let mut window = RendererProbe::new(disable_direct_composition).unwrap();
         window.resize(320, 200).unwrap();
@@ -48,6 +58,7 @@ fn a_window_waits_for_a_device_that_does_not_come_back_at_once() {
 /// The other tests only replace a device that still works. This one is gone.
 #[test]
 fn a_window_goes_on_after_its_device_was_removed() {
+    let _turn = one_at_a_time();
     for disable_direct_composition in [false, true] {
         let (mut window, remove) = RendererProbe::removable(disable_direct_composition).unwrap();
         window.resize(320, 200).unwrap();
