@@ -119,7 +119,7 @@ alsa = { version = "0.11", optional = true }
 cpal = { version = "0.18.2", features = ["pulseaudio"], optional = true }
 wayland-backend = { version = "0.3.17", features = ["client_system", "dlopen"], optional = true }
 wayland-client = { version = "0.31.15", optional = true }
-wayland-protocols = { version = "0.31.2", features = ["client", "unstable"], optional = true }
+wayland-protocols = { version = "0.32.13", features = ["client", "unstable"], optional = true }
 # Asks the desktop to keep the display on. GPUI brings it along anyway.
 zbus = { version = "5", default-features = false, features = ["async-io"], optional = true }
 
