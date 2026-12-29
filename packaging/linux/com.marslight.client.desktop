@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Marslight
+GenericName=Game Streaming Client
+Comment=Play games and desktops streamed from your other computers
+Exec=marslight
+Icon=com.marslight.client
+Terminal=false
+Categories=Game;Network;
+Keywords=moonlight;sunshine;gamestream;stream;remote play;remote desktop;
+StartupNotify=true
+StartupWMClass=com.marslight.client

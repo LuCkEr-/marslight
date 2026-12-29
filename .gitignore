@@ -1,0 +1,15 @@
+target/
+__pycache__/
+
+# Profiles hold host records and a private key.
+/portable/
+identity.toml
+*.local.toml
+/.tmp-sunshine/
+
+# Screenshots of a real desktop belong outside the repository. Published
+# images live in docs/images/.
+/*.png
+
+# Left behind by testing a vendored crate through its own manifest.
+/vendor/*/Cargo.lock

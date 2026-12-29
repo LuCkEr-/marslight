@@ -1,0 +1,5 @@
+# LF everywhere, also in a Windows checkout. The scripts, desktop files and
+# patches need it, and a mixed tree makes every other comparison harder.
+* text=auto eol=lf
+
+vendor/** linguist-vendored

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="mars" x2="0.45" y2="1">
+      <stop stop-color="#ffdea2"/><stop offset=".38" stop-color="#ff9468"/><stop offset="1" stop-color="#ef453a"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#mars)" transform="rotate(-24 128 128)">
+    <path d="M22 131a106 106 0 0 1 211-20c-66-13-147-6-211 20Z"/>
+    <path d="M27 160c46-24 110-38 203-31-68 5-118 17-153 33a280 280 0 0 1 155-11 106 106 0 0 1-205 9Z"/>
+  </g>
+  <path fill="#ffe2b7" d="M212 8l5 16 16 5-16 5-5 16-5-16-16-5 16-5Z"/>
+</svg>

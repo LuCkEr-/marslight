@@ -1,0 +1,27 @@
+name: Advisories
+
+# New advisories appear without a change here, so they are checked on their own
+# and do not block unrelated work. deny.toml records the accepted ones.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  push:
+    branches: [main, master]
+    paths: [Cargo.lock, deny.toml, .github/workflows/advisories.yml]
+  pull_request:
+    paths: [Cargo.lock, deny.toml, .github/workflows/advisories.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  advisories:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: cargo-deny@0.22.3
+      - run: cargo deny --locked check advisories

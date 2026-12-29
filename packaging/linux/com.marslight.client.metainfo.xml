@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.marslight.client</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Marslight</name>
+  <summary>Stream up to four desktops from Sunshine hosts</summary>
+  <developer id="com.marslight">
+    <name>Marslight contributors</name>
+  </developer>
+  <description>
+    <p>
+      Marslight plays games and desktops streamed from computers that run
+      Sunshine or a GameStream host. It connects to up to four of them at once
+      and shows them side by side in one window or in separate windows.
+    </p>
+    <ul>
+      <li>H.264, HEVC and AV1 video with GPU decoding and software fallback</li>
+      <li>Sound placed to match each stream's position on screen</li>
+      <li>Several monitors of one computer, each as its own stream</li>
+      <li>Keyboard, mouse and controller input</li>
+      <li>Live latency, loss and decoder figures for every stream</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">com.marslight.client.desktop</launchable>
+  <icon type="stock">com.marslight.client</icon>
+  <provides>
+    <binary>marslight</binary>
+  </provides>
+  <categories>
+    <category>Game</category>
+    <category>Network</category>
+  </categories>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>gamepad</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+</component>

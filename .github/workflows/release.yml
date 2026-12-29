@@ -1,0 +1,74 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check that the tag, Cargo.toml, Cargo.lock and CHANGELOG.md agree
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          grep -Fxq "version = \"$version\"" Cargo.toml ||
+            { echo "::error::Cargo.toml does not have version $version"; exit 1; }
+          # The builds use --locked and would stop at an older version there.
+          grep -A1 -Fx 'name = "marslight"' Cargo.lock | grep -Fxq "version = \"$version\"" ||
+            { echo "::error::Cargo.lock does not have version $version"; exit 1; }
+          grep -Fq "## [$version]" CHANGELOG.md ||
+            { echo "::error::CHANGELOG.md has no section for $version"; exit 1; }
+
+  build:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The only job that can write to the repository. It runs no project code.
+    permissions:
+      contents: write
+      # Both are for the attestation. It is signed with the job's identity.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: marslight-*
+          merge-multiple: true
+          path: packages
+      - name: Collect the checksums
+        working-directory: packages
+        run: |
+          cat ./*.sha256 > SHA256SUMS
+          rm ./*.sha256
+          sha256sum --check SHA256SUMS
+      # Signs that this workflow built these files from the tagged commit.
+      # GitHub offers it to private repositories only on its Enterprise plan.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: github.event.repository.visibility == 'public'
+        with:
+          subject-path: packages/*
+      - name: Create a draft release to review and publish by hand
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          awk -v heading="## [${GITHUB_REF_NAME#v}]" '
+            index($0, "## [") == 1 {show = index($0, heading) == 1; next}
+            show' CHANGELOG.md > notes.md
+          cd packages
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "Marslight ${GITHUB_REF_NAME#v}" --notes-file ../notes.md ./*

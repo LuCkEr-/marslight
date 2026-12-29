@@ -1,0 +1,181 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  # release.yml runs the same jobs and publishes their packages.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+  # Fail the build when a software decoder would lack its SIMD code.
+  MARSLIGHT_REQUIRE_SIMD: "1"
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Install the validators
+        run: sudo apt-get install -y --no-install-recommends appstream desktop-file-utils iproute2 python3 shellcheck
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: cargo-deny@0.22.3
+      - run: cargo fmt --all -- --check
+      - name: Check the shell scripts
+        run: |
+          shellcheck --severity=warning packaging/*.sh packaging/linux/*.sh vendor/patches/*.sh
+          # The fixtures source each other, which hides their variables here.
+          shellcheck --shell=bash --severity=error tests/*.sh
+      - name: Check licences, sources and dependency bans
+        run: cargo deny --locked check bans licenses sources
+      - name: Check that the vendored sources match their patches
+        run: bash vendor/patches/refresh.sh --check
+      - name: Check the desktop integration files
+        run: |
+          desktop-file-validate packaging/linux/com.marslight.client.desktop
+          # Drop the override once the metadata can name a public homepage.
+          appstreamcli validate --no-net --override=url-homepage-missing=info \
+            packaging/linux/com.marslight.client.metainfo.xml
+      - name: Test the helpers, fixtures and documentation links
+        run: |
+          python3 -B -m unittest discover -s tests -p 'test_*.py'
+          bash tests/linux-sunshine-monitors.sh
+          bash tests/linux-rtp-video.sh
+      - run: cargo clippy --locked --all-targets -- -D warnings
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: cargo test --locked --all-targets
+      - name: Check that OpenH264 was built with its assembly
+        run: |
+          if grep -rlF 'not using any assembly' target/debug/build --include=output --include=stdout; then
+            echo '::error::NASM was not used, so H.264 software decoding is slow'
+            exit 1
+          fi
+      - name: Test the changes to vendored crates
+        run: |
+          rustc --edition 2024 --test vendor/gpui-0.2.2/src/platform/stream_tiles.rs -o "$RUNNER_TEMP/stream-tiles"
+          "$RUNNER_TEMP/stream-tiles"
+          if [[ $RUNNER_OS == Linux ]]; then
+            cargo test --manifest-path vendor/xattr-0.2.3/Cargo.toml
+          fi
+          cargo test --locked -p gilrs -p gilrs-core --lib
+      - name: Test keyboard, focus and pointer capture on a private X server
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends dbus-daemon xauth xvfb
+          bash tests/linux-x11-input.sh
+      - name: Confirm that the Linux FFmpeg adapter was linked
+        if: runner.os == 'Linux'
+        run: |
+          # A test filter alone succeeds when its cfg excluded every test.
+          cargo test --locked --lib ffmpeg_errors_cross_the_ffi_boundary_without_a_gpu -- --color never \
+            | tee "$RUNNER_TEMP/ffmpeg-linked.txt"
+          grep -Fq 'test result: ok. 1 passed' "$RUNNER_TEMP/ffmpeg-linked.txt"
+      - name: Check Linux software fallback without FFmpeg headers
+        if: runner.os == 'Linux'
+        env:
+          LIBAVCODEC_NO_PKG_CONFIG: "1"
+        run: |
+          cargo test --locked --lib without_ffmpeg_headers_software_decoders_still_play -- --color never \
+            | tee "$RUNNER_TEMP/ffmpeg-fallback.txt"
+          grep -Fq 'test result: ok. 1 passed' "$RUNNER_TEMP/ffmpeg-fallback.txt"
+      - name: Test the Windows helpers without a sound device or Sunshine
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./tests/windows-sunshine-monitors.ps1
+          ./tests/windows_spatial_meter.ps1 -SelfTest
+          ./tests/windows_virtual_surround.ps1 -SelfTest
+      - if: runner.os == 'Windows'
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+  features:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Test without native streaming or media features
+        run: cargo test --locked --no-default-features --all-targets
+      - name: Check each feature on its own
+        run: |
+          features=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -r '.packages[0].features | keys[] | select(. != "default" and . != "full")' | tr -d '\r')
+          for feature in $features; do
+            echo "::group::$feature"
+            cargo clippy --locked --no-default-features --features "$feature" --all-targets -- -D warnings
+            cargo test --locked --no-default-features --features "$feature" --lib
+            echo "::endgroup::"
+          done
+
+  package-linux:
+    needs: [lint, test]
+    # The build machine sets the oldest glibc the packages run on.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: sudo apt-get install -y --no-install-recommends curl dpkg-dev fuse3 python3 squashfs-tools xz-utils
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: cargo-about@0.9.3
+      # Both scripts start the packaged program before they accept it.
+      - run: bash packaging/linux/deb.sh
+      - run: bash packaging/linux/steam-deck.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: marslight-linux
+          path: target/linux-release/*
+          if-no-files-found: error
+
+  package-windows:
+    needs: [lint, test]
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: cargo-about@0.9.3
+      # The script starts the packaged program before it accepts it.
+      - run: ./packaging/windows/package.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: marslight-windows
+          path: target/windows-release/*
+          if-no-files-found: error

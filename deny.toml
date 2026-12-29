@@ -1,0 +1,48 @@
+# cargo-deny policy. CI checks licences, sources and bans on every change, and
+# advisories on a schedule because new ones appear without a change here.
+[graph]
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+all-features = true
+
+[advisories]
+# Unmaintained crates deep inside GPUI are upstream's to replace. Report the
+# ones Marslight chose itself.
+unmaintained = "workspace"
+ignore = [
+    { id = "RUSTSEC-2023-0071", reason = "The RSA key only signs pairing challenges, a few times per host, and never decrypts. The fix is in rsa 0.10, a breaking release." },
+]
+
+[licenses]
+# Everything here can be combined with GPL-3.0-or-later. Keep about.toml in step.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "CC0-1.0",
+    "Unicode-3.0",
+]
+exceptions = [
+    # Mozilla's root certificate list, which is data. Pulled in by reqwest.
+    { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
+    # File-level copyleft with a GPL-compatible secondary licence clause.
+    { crate = "option-ext", allow = ["MPL-2.0"] },
+    { crate = "marslight", allow = ["GPL-3.0-or-later"] },
+]
+
+[bans]
+# GPUI alone brings several versions of windows, hashbrown and others.
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# GPUI Kit is not on crates.io at the version that matches GPUI 0.2.2.
+required-git-spec = "tag"
+allow-git = ["https://github.com/longbridge/gpui-kit"]
