@@ -1,0 +1,20 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/setup"]
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      compatible:
+        update-types: [minor, patch]
+    # Both are held back by the vendored GPUI 0.2.2.
+    ignore:
+      - dependency-name: gpui
+      - dependency-name: gpui-component

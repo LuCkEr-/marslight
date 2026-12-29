@@ -1,0 +1,878 @@
+Marslight changes to moonlight-common-c 94c65fd364d1 with enet 98dbb897ac4a and nanors a9b1636f9c98.
+Apply with: git apply --directory=vendor/moonlight-common-c vendor/patches/moonlight-common-c.patch
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b87092b8ac5bc9a4f9e7a971fe2af57e7da98949..aa130cc9b9d0bf57cc1a73e5d5340ecebc06a063 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,3 +1,4 @@
++# Modified for Marslight, 2026. See VENDOR_NOTICES.md.
+ 
+ cmake_minimum_required(VERSION 3.1...4.0)
+ project(moonlight-common-c LANGUAGES C)
+@@ -60,6 +61,9 @@ if (USE_MBEDTLS)
+     # For sub project added via CMake
+     target_link_libraries(moonlight-common-c PRIVATE mbedcrypto)
+   endif()
++elseif(MOONLIGHT_CRYPTO_INCLUDE_DIR AND NOT BUILD_SHARED_LIBS)
++  # For static consumers that supply and link their own EVP implementation.
++  target_include_directories(moonlight-common-c SYSTEM PRIVATE "${MOONLIGHT_CRYPTO_INCLUDE_DIR}")
+ else()
+   find_package(OpenSSL 1.0.2 REQUIRED)
+   target_link_libraries(moonlight-common-c PRIVATE ${OPENSSL_CRYPTO_LIBRARY})
+@@ -87,3 +91,65 @@ target_include_directories(moonlight-common-c SYSTEM PRIVATE
+ )
+ 
+ target_compile_definitions(moonlight-common-c PRIVATE HAS_SOCKLEN_T)
++
++install(TARGETS moonlight-common-c enet
++  ARCHIVE DESTINATION lib
++  LIBRARY DESTINATION lib
++  RUNTIME DESTINATION bin
++)
++
++# Keep upstream CMake behaviour for standalone consumers. Marslight links a
++# separate copy of the complete transport into each in-process stream slot.
++# ENet has mutable file-static state (e.g. timeBase), so it must also be
++# compiled separately. One configure pass shares its platform feature checks.
++if(MARSLIGHT_STREAM_SLOTS)
++  if(BUILD_SHARED_LIBS OR NOT MOONLIGHT_CRYPTO_INCLUDE_DIR OR USE_MBEDTLS)
++    message(FATAL_ERROR "Marslight requires a static core with caller-provided EVP")
++  endif()
++  target_compile_definitions(moonlight-common-c PRIVATE
++    MARSLIGHT_QUEUE_TERMINATION
++    MARSLIGHT_NO_STARTUP_MOUSE
++    MARSLIGHT_PROMPT_INTERRUPT)
++  get_target_property(core_options moonlight-common-c COMPILE_OPTIONS)
++  get_target_property(core_definitions moonlight-common-c COMPILE_DEFINITIONS)
++  get_target_property(core_includes moonlight-common-c INCLUDE_DIRECTORIES)
++  get_directory_property(enet_definitions DIRECTORY enet COMPILE_DEFINITIONS)
++  get_target_property(enet_sources enet SOURCES)
++  set(enet_files "")
++  foreach(source IN LISTS enet_sources)
++    if(IS_ABSOLUTE "${source}")
++      list(APPEND enet_files "${source}")
++    else()
++      list(APPEND enet_files "enet/${source}")
++    endif()
++  endforeach()
++
++  set(namespace_header "${CMAKE_CURRENT_SOURCE_DIR}/marslight-namespace.h")
++  math(EXPR last_slot "${MARSLIGHT_STREAM_SLOTS} - 1")
++  foreach(slot RANGE 1 ${last_slot})
++    set(prefix "mars${slot}_")
++    set(core "${prefix}moonlight-common-c")
++    set(transport "${prefix}enet")
++    add_library(${transport} STATIC ${enet_files})
++    target_compile_definitions(${transport} PRIVATE ${enet_definitions})
++    target_include_directories(${transport} SYSTEM PUBLIC enet/include)
++    if(NOT MSVC)
++      target_compile_options(${transport} PRIVATE -Wno-error)
++    endif()
++
++    add_library(${core} STATIC ${SRC_LIST})
++    target_compile_options(${core} PRIVATE ${core_options})
++    target_compile_definitions(${core} PRIVATE ${core_definitions})
++    target_include_directories(${core} SYSTEM PRIVATE ${core_includes})
++    target_link_libraries(${core} PRIVATE ${transport})
++    foreach(target IN ITEMS ${core} ${transport})
++      target_compile_definitions(${target} PRIVATE "MARSLIGHT_PREFIX=${prefix}")
++      if(MSVC)
++        target_compile_options(${target} PRIVATE "/FI${namespace_header}")
++      else()
++        target_compile_options(${target} PRIVATE -include "${namespace_header}")
++      endif()
++    endforeach()
++    install(TARGETS ${core} ${transport} ARCHIVE DESTINATION lib)
++  endforeach()
++endif()
+diff --git b/marslight-namespace.h b/marslight-namespace.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..e605d94c98346f2583c62ac3740651823b3b2c78
+--- /dev/null
++++ b/marslight-namespace.h
+@@ -0,0 +1,337 @@
++// Private to Marslight's additional static copies of common-c, NanoRS and ENet.
++// Include before any declarations so references between translation units
++// resolve to the same slot. Never rename platform or crypto library calls.
++// build.rs checks each archive against slot zero, including internal globals.
++#pragma once
++
++#define MARSLIGHT_JOIN_RAW(prefix, name) prefix##name
++#define MARSLIGHT_JOIN(prefix, name) MARSLIGHT_JOIN_RAW(prefix, name)
++#define MARSLIGHT_LOCAL(name) MARSLIGHT_JOIN(MARSLIGHT_PREFIX, name)
++
++#define AddrLen MARSLIGHT_LOCAL(AddrLen)
++#define AppVersionQuad MARSLIGHT_LOCAL(AppVersionQuad)
++#define AudioCallbacks MARSLIGHT_LOCAL(AudioCallbacks)
++#define AudioEncryptionEnabled MARSLIGHT_LOCAL(AudioEncryptionEnabled)
++#define AudioPacketDuration MARSLIGHT_LOCAL(AudioPacketDuration)
++#define AudioPingPayload MARSLIGHT_LOCAL(AudioPingPayload)
++#define AudioPortNumber MARSLIGHT_LOCAL(AudioPortNumber)
++#define BbAdvanceBuffer MARSLIGHT_LOCAL(BbAdvanceBuffer)
++#define BbGet16 MARSLIGHT_LOCAL(BbGet16)
++#define BbGet32 MARSLIGHT_LOCAL(BbGet32)
++#define BbGet64 MARSLIGHT_LOCAL(BbGet64)
++#define BbGet8 MARSLIGHT_LOCAL(BbGet8)
++#define BbGetBytes MARSLIGHT_LOCAL(BbGetBytes)
++#define BbInitializeWrappedBuffer MARSLIGHT_LOCAL(BbInitializeWrappedBuffer)
++#define BbPut16 MARSLIGHT_LOCAL(BbPut16)
++#define BbPut32 MARSLIGHT_LOCAL(BbPut32)
++#define BbPut64 MARSLIGHT_LOCAL(BbPut64)
++#define BbPut8 MARSLIGHT_LOCAL(BbPut8)
++#define BbPutBytes MARSLIGHT_LOCAL(BbPutBytes)
++#define BbRewindBuffer MARSLIGHT_LOCAL(BbRewindBuffer)
++#define ConnectionInterrupted MARSLIGHT_LOCAL(ConnectionInterrupted)
++#define ControlConnectData MARSLIGHT_LOCAL(ControlConnectData)
++#define ControlPortNumber MARSLIGHT_LOCAL(ControlPortNumber)
++#define EncryptionFeaturesEnabled MARSLIGHT_LOCAL(EncryptionFeaturesEnabled)
++#define EncryptionFeaturesRequested MARSLIGHT_LOCAL(EncryptionFeaturesRequested)
++#define EncryptionFeaturesSupported MARSLIGHT_LOCAL(EncryptionFeaturesSupported)
++#define HighQualityOpusConfig MARSLIGHT_LOCAL(HighQualityOpusConfig)
++#define HighQualitySurroundEnabled MARSLIGHT_LOCAL(HighQualitySurroundEnabled)
++#define HighQualitySurroundSupported MARSLIGHT_LOCAL(HighQualitySurroundSupported)
++#define LbqDestroyLinkedBlockingQueue MARSLIGHT_LOCAL(LbqDestroyLinkedBlockingQueue)
++#define LbqFlushQueueItems MARSLIGHT_LOCAL(LbqFlushQueueItems)
++#define LbqGetItemCount MARSLIGHT_LOCAL(LbqGetItemCount)
++#define LbqInitializeLinkedBlockingQueue MARSLIGHT_LOCAL(LbqInitializeLinkedBlockingQueue)
++#define LbqOfferQueueItem MARSLIGHT_LOCAL(LbqOfferQueueItem)
++#define LbqPeekQueueElement MARSLIGHT_LOCAL(LbqPeekQueueElement)
++#define LbqPollQueueElement MARSLIGHT_LOCAL(LbqPollQueueElement)
++#define LbqSignalQueueDrain MARSLIGHT_LOCAL(LbqSignalQueueDrain)
++#define LbqSignalQueueShutdown MARSLIGHT_LOCAL(LbqSignalQueueShutdown)
++#define LbqSignalQueueUserWake MARSLIGHT_LOCAL(LbqSignalQueueUserWake)
++#define LbqWaitForQueueElement MARSLIGHT_LOCAL(LbqWaitForQueueElement)
++#define LiCompleteVideoFrame MARSLIGHT_LOCAL(LiCompleteVideoFrame)
++#define LiFindExternalAddressIP4 MARSLIGHT_LOCAL(LiFindExternalAddressIP4)
++#define LiGetCurrentHostDisplayHdrMode MARSLIGHT_LOCAL(LiGetCurrentHostDisplayHdrMode)
++#define LiGetEstimatedRttInfo MARSLIGHT_LOCAL(LiGetEstimatedRttInfo)
++#define LiGetHdrMetadata MARSLIGHT_LOCAL(LiGetHdrMetadata)
++#define LiGetHostFeatureFlags MARSLIGHT_LOCAL(LiGetHostFeatureFlags)
++#define LiGetLaunchUrlQueryParameters MARSLIGHT_LOCAL(LiGetLaunchUrlQueryParameters)
++#define LiGetMicroseconds MARSLIGHT_LOCAL(LiGetMicroseconds)
++#define LiGetMillis MARSLIGHT_LOCAL(LiGetMillis)
++#define LiGetPendingAudioDuration MARSLIGHT_LOCAL(LiGetPendingAudioDuration)
++#define LiGetPendingAudioFrames MARSLIGHT_LOCAL(LiGetPendingAudioFrames)
++#define LiGetPendingVideoFrames MARSLIGHT_LOCAL(LiGetPendingVideoFrames)
++#define LiGetPortFlagsFromStage MARSLIGHT_LOCAL(LiGetPortFlagsFromStage)
++#define LiGetPortFlagsFromTerminationErrorCode MARSLIGHT_LOCAL(LiGetPortFlagsFromTerminationErrorCode)
++#define LiGetPortFromPortFlagIndex MARSLIGHT_LOCAL(LiGetPortFromPortFlagIndex)
++#define LiGetProtocolFromPortFlagIndex MARSLIGHT_LOCAL(LiGetProtocolFromPortFlagIndex)
++#define LiGetRTPAudioStats MARSLIGHT_LOCAL(LiGetRTPAudioStats)
++#define LiGetRTPVideoStats MARSLIGHT_LOCAL(LiGetRTPVideoStats)
++#define LiGetStageName MARSLIGHT_LOCAL(LiGetStageName)
++#define LiInitializeAudioCallbacks MARSLIGHT_LOCAL(LiInitializeAudioCallbacks)
++#define LiInitializeConnectionCallbacks MARSLIGHT_LOCAL(LiInitializeConnectionCallbacks)
++#define LiInitializeServerInformation MARSLIGHT_LOCAL(LiInitializeServerInformation)
++#define LiInitializeStreamConfiguration MARSLIGHT_LOCAL(LiInitializeStreamConfiguration)
++#define LiInitializeVideoCallbacks MARSLIGHT_LOCAL(LiInitializeVideoCallbacks)
++#define LiInterruptConnection MARSLIGHT_LOCAL(LiInterruptConnection)
++#define LiPollNextVideoFrame MARSLIGHT_LOCAL(LiPollNextVideoFrame)
++#define LiRequestIdrFrame MARSLIGHT_LOCAL(LiRequestIdrFrame)
++#define LiSendControllerArrivalEvent MARSLIGHT_LOCAL(LiSendControllerArrivalEvent)
++#define LiSendControllerBatteryEvent MARSLIGHT_LOCAL(LiSendControllerBatteryEvent)
++#define LiSendControllerEvent MARSLIGHT_LOCAL(LiSendControllerEvent)
++#define LiSendControllerMotionEvent MARSLIGHT_LOCAL(LiSendControllerMotionEvent)
++#define LiSendControllerTouchEvent MARSLIGHT_LOCAL(LiSendControllerTouchEvent)
++#define LiSendControllerTouchEvent2 MARSLIGHT_LOCAL(LiSendControllerTouchEvent2)
++#define LiSendHScrollEvent MARSLIGHT_LOCAL(LiSendHScrollEvent)
++#define LiSendHighResHScrollEvent MARSLIGHT_LOCAL(LiSendHighResHScrollEvent)
++#define LiSendHighResScrollEvent MARSLIGHT_LOCAL(LiSendHighResScrollEvent)
++#define LiSendKeyboardEvent MARSLIGHT_LOCAL(LiSendKeyboardEvent)
++#define LiSendKeyboardEvent2 MARSLIGHT_LOCAL(LiSendKeyboardEvent2)
++#define LiSendMouseButtonEvent MARSLIGHT_LOCAL(LiSendMouseButtonEvent)
++#define LiSendMouseMoveAsMousePositionEvent MARSLIGHT_LOCAL(LiSendMouseMoveAsMousePositionEvent)
++#define LiSendMouseMoveEvent MARSLIGHT_LOCAL(LiSendMouseMoveEvent)
++#define LiSendMousePositionEvent MARSLIGHT_LOCAL(LiSendMousePositionEvent)
++#define LiSendMultiControllerEvent MARSLIGHT_LOCAL(LiSendMultiControllerEvent)
++#define LiSendPenEvent MARSLIGHT_LOCAL(LiSendPenEvent)
++#define LiSendScrollEvent MARSLIGHT_LOCAL(LiSendScrollEvent)
++#define LiSendTouchEvent MARSLIGHT_LOCAL(LiSendTouchEvent)
++#define LiSendUtf8TextEvent MARSLIGHT_LOCAL(LiSendUtf8TextEvent)
++#define LiStartConnection MARSLIGHT_LOCAL(LiStartConnection)
++#define LiStopConnection MARSLIGHT_LOCAL(LiStopConnection)
++#define LiStringifyPortFlags MARSLIGHT_LOCAL(LiStringifyPortFlags)
++#define LiTestClientConnectivity MARSLIGHT_LOCAL(LiTestClientConnectivity)
++#define LiWaitForNextVideoFrame MARSLIGHT_LOCAL(LiWaitForNextVideoFrame)
++#define LiWakeWaitForVideoFrame MARSLIGHT_LOCAL(LiWakeWaitForVideoFrame)
++#define ListenerCallbacks MARSLIGHT_LOCAL(ListenerCallbacks)
++#define LocalAddr MARSLIGHT_LOCAL(LocalAddr)
++#define NegotiatedVideoFormat MARSLIGHT_LOCAL(NegotiatedVideoFormat)
++#define NormalQualityOpusConfig MARSLIGHT_LOCAL(NormalQualityOpusConfig)
++#define PltBroadcastConditionVariable MARSLIGHT_LOCAL(PltBroadcastConditionVariable)
++#define PltClearEvent MARSLIGHT_LOCAL(PltClearEvent)
++#define PltCloseEvent MARSLIGHT_LOCAL(PltCloseEvent)
++#define PltCreateConditionVariable MARSLIGHT_LOCAL(PltCreateConditionVariable)
++#define PltCreateCryptoContext MARSLIGHT_LOCAL(PltCreateCryptoContext)
++#define PltCreateEvent MARSLIGHT_LOCAL(PltCreateEvent)
++#define PltCreateMutex MARSLIGHT_LOCAL(PltCreateMutex)
++#define PltCreateThread MARSLIGHT_LOCAL(PltCreateThread)
++#define PltDecryptMessage MARSLIGHT_LOCAL(PltDecryptMessage)
++#define PltDeleteConditionVariable MARSLIGHT_LOCAL(PltDeleteConditionVariable)
++#define PltDeleteMutex MARSLIGHT_LOCAL(PltDeleteMutex)
++#define PltDestroyCryptoContext MARSLIGHT_LOCAL(PltDestroyCryptoContext)
++#define PltDetachThread MARSLIGHT_LOCAL(PltDetachThread)
++#define PltEncryptMessage MARSLIGHT_LOCAL(PltEncryptMessage)
++#define PltGenerateRandomData MARSLIGHT_LOCAL(PltGenerateRandomData)
++#define PltGetMicroseconds MARSLIGHT_LOCAL(PltGetMicroseconds)
++#define PltGetMillis MARSLIGHT_LOCAL(PltGetMillis)
++#define PltInterruptThread MARSLIGHT_LOCAL(PltInterruptThread)
++#define PltIsThreadInterrupted MARSLIGHT_LOCAL(PltIsThreadInterrupted)
++#define PltJoinThread MARSLIGHT_LOCAL(PltJoinThread)
++#define PltLockMutex MARSLIGHT_LOCAL(PltLockMutex)
++#define PltSafeStrcpy MARSLIGHT_LOCAL(PltSafeStrcpy)
++#define PltSetEvent MARSLIGHT_LOCAL(PltSetEvent)
++#define PltSignalConditionVariable MARSLIGHT_LOCAL(PltSignalConditionVariable)
++#define PltSleepMs MARSLIGHT_LOCAL(PltSleepMs)
++#define PltSleepMsInterruptible MARSLIGHT_LOCAL(PltSleepMsInterruptible)
++#define PltTicksInit MARSLIGHT_LOCAL(PltTicksInit)
++#define PltTryLockMutex MARSLIGHT_LOCAL(PltTryLockMutex)
++#define PltUnlockMutex MARSLIGHT_LOCAL(PltUnlockMutex)
++#define PltWaitForConditionVariable MARSLIGHT_LOCAL(PltWaitForConditionVariable)
++#define PltWaitForEvent MARSLIGHT_LOCAL(PltWaitForEvent)
++#define ReferenceFrameInvalidationSupported MARSLIGHT_LOCAL(ReferenceFrameInvalidationSupported)
++#define RemoteAddr MARSLIGHT_LOCAL(RemoteAddr)
++#define RemoteAddrString MARSLIGHT_LOCAL(RemoteAddrString)
++#define RtpaAddPacket MARSLIGHT_LOCAL(RtpaAddPacket)
++#define RtpaCleanupQueue MARSLIGHT_LOCAL(RtpaCleanupQueue)
++#define RtpaGetQueuedPacket MARSLIGHT_LOCAL(RtpaGetQueuedPacket)
++#define RtpaGetStats MARSLIGHT_LOCAL(RtpaGetStats)
++#define RtpaInitializeQueue MARSLIGHT_LOCAL(RtpaInitializeQueue)
++#define RtpvAddPacket MARSLIGHT_LOCAL(RtpvAddPacket)
++#define RtpvCleanupQueue MARSLIGHT_LOCAL(RtpvCleanupQueue)
++#define RtpvGetCurrentFrameNumber MARSLIGHT_LOCAL(RtpvGetCurrentFrameNumber)
++#define RtpvGetStats MARSLIGHT_LOCAL(RtpvGetStats)
++#define RtpvInitializeQueue MARSLIGHT_LOCAL(RtpvInitializeQueue)
++#define RtspPortNumber MARSLIGHT_LOCAL(RtspPortNumber)
++#define StreamConfig MARSLIGHT_LOCAL(StreamConfig)
++#define SunshineFeatureFlags MARSLIGHT_LOCAL(SunshineFeatureFlags)
++#define ThreadProc MARSLIGHT_LOCAL(ThreadProc)
++#define VideoCallbacks MARSLIGHT_LOCAL(VideoCallbacks)
++#define VideoPingPayload MARSLIGHT_LOCAL(VideoPingPayload)
++#define VideoPortNumber MARSLIGHT_LOCAL(VideoPortNumber)
++#define addrToUrlSafeString MARSLIGHT_LOCAL(addrToUrlSafeString)
++#define appendString MARSLIGHT_LOCAL(appendString)
++#define audioStartupPacketsToDrop MARSLIGHT_LOCAL(audioStartupPacketsToDrop)
++#define bindUdpSocket MARSLIGHT_LOCAL(bindUdpSocket)
++#define cleanupPlatform MARSLIGHT_LOCAL(cleanupPlatform)
++#define cleanupPlatformSockets MARSLIGHT_LOCAL(cleanupPlatformSockets)
++#define closeSocket MARSLIGHT_LOCAL(closeSocket)
++#define connectTcpSocket MARSLIGHT_LOCAL(connectTcpSocket)
++#define connectionDetectedFrameLoss MARSLIGHT_LOCAL(connectionDetectedFrameLoss)
++#define connectionReceivedCompleteFrame MARSLIGHT_LOCAL(connectionReceivedCompleteFrame)
++#define connectionSawFrame MARSLIGHT_LOCAL(connectionSawFrame)
++#define connectionSendFrameFecStatus MARSLIGHT_LOCAL(connectionSendFrameFecStatus)
++#define createRtspRequest MARSLIGHT_LOCAL(createRtspRequest)
++#define createRtspResponse MARSLIGHT_LOCAL(createRtspResponse)
++#define createSocket MARSLIGHT_LOCAL(createSocket)
++#define destroyAudioStream MARSLIGHT_LOCAL(destroyAudioStream)
++#define destroyControlStream MARSLIGHT_LOCAL(destroyControlStream)
++#define destroyInputStream MARSLIGHT_LOCAL(destroyInputStream)
++#define destroyVideoDepacketizer MARSLIGHT_LOCAL(destroyVideoDepacketizer)
++#define destroyVideoStream MARSLIGHT_LOCAL(destroyVideoStream)
++#define enableNoDelay MARSLIGHT_LOCAL(enableNoDelay)
++#define enet_address_equal MARSLIGHT_LOCAL(enet_address_equal)
++#define enet_address_set_address MARSLIGHT_LOCAL(enet_address_set_address)
++#define enet_address_set_host MARSLIGHT_LOCAL(enet_address_set_host)
++#define enet_address_set_port MARSLIGHT_LOCAL(enet_address_set_port)
++#define enet_address_wildcard MARSLIGHT_LOCAL(enet_address_wildcard)
++#define enet_crc32 MARSLIGHT_LOCAL(enet_crc32)
++#define enet_deinitialize MARSLIGHT_LOCAL(enet_deinitialize)
++#define enet_free MARSLIGHT_LOCAL(enet_free)
++#define enet_host_bandwidth_limit MARSLIGHT_LOCAL(enet_host_bandwidth_limit)
++#define enet_host_bandwidth_throttle MARSLIGHT_LOCAL(enet_host_bandwidth_throttle)
++#define enet_host_channel_limit MARSLIGHT_LOCAL(enet_host_channel_limit)
++#define enet_host_check_events MARSLIGHT_LOCAL(enet_host_check_events)
++#define enet_host_compress MARSLIGHT_LOCAL(enet_host_compress)
++#define enet_host_compress_with_range_coder MARSLIGHT_LOCAL(enet_host_compress_with_range_coder)
++#define enet_host_connect MARSLIGHT_LOCAL(enet_host_connect)
++#define enet_host_create MARSLIGHT_LOCAL(enet_host_create)
++#define enet_host_destroy MARSLIGHT_LOCAL(enet_host_destroy)
++#define enet_host_flush MARSLIGHT_LOCAL(enet_host_flush)
++#define enet_host_random MARSLIGHT_LOCAL(enet_host_random)
++#define enet_host_random_seed MARSLIGHT_LOCAL(enet_host_random_seed)
++#define enet_host_service MARSLIGHT_LOCAL(enet_host_service)
++#define enet_initialize MARSLIGHT_LOCAL(enet_initialize)
++#define enet_initialize_with_callbacks MARSLIGHT_LOCAL(enet_initialize_with_callbacks)
++#define enet_linked_version MARSLIGHT_LOCAL(enet_linked_version)
++#define enet_list_clear MARSLIGHT_LOCAL(enet_list_clear)
++#define enet_list_insert MARSLIGHT_LOCAL(enet_list_insert)
++#define enet_list_move MARSLIGHT_LOCAL(enet_list_move)
++#define enet_list_remove MARSLIGHT_LOCAL(enet_list_remove)
++#define enet_list_size MARSLIGHT_LOCAL(enet_list_size)
++#define enet_malloc MARSLIGHT_LOCAL(enet_malloc)
++#define enet_packet_create MARSLIGHT_LOCAL(enet_packet_create)
++#define enet_packet_destroy MARSLIGHT_LOCAL(enet_packet_destroy)
++#define enet_packet_resize MARSLIGHT_LOCAL(enet_packet_resize)
++#define enet_peer_disconnect MARSLIGHT_LOCAL(enet_peer_disconnect)
++#define enet_peer_disconnect_later MARSLIGHT_LOCAL(enet_peer_disconnect_later)
++#define enet_peer_disconnect_now MARSLIGHT_LOCAL(enet_peer_disconnect_now)
++#define enet_peer_dispatch_incoming_reliable_commands MARSLIGHT_LOCAL(enet_peer_dispatch_incoming_reliable_commands)
++#define enet_peer_dispatch_incoming_unreliable_commands MARSLIGHT_LOCAL(enet_peer_dispatch_incoming_unreliable_commands)
++#define enet_peer_has_outgoing_commands MARSLIGHT_LOCAL(enet_peer_has_outgoing_commands)
++#define enet_peer_on_connect MARSLIGHT_LOCAL(enet_peer_on_connect)
++#define enet_peer_on_disconnect MARSLIGHT_LOCAL(enet_peer_on_disconnect)
++#define enet_peer_ping MARSLIGHT_LOCAL(enet_peer_ping)
++#define enet_peer_ping_interval MARSLIGHT_LOCAL(enet_peer_ping_interval)
++#define enet_peer_queue_acknowledgement MARSLIGHT_LOCAL(enet_peer_queue_acknowledgement)
++#define enet_peer_queue_incoming_command MARSLIGHT_LOCAL(enet_peer_queue_incoming_command)
++#define enet_peer_queue_outgoing_command MARSLIGHT_LOCAL(enet_peer_queue_outgoing_command)
++#define enet_peer_receive MARSLIGHT_LOCAL(enet_peer_receive)
++#define enet_peer_reset MARSLIGHT_LOCAL(enet_peer_reset)
++#define enet_peer_reset_queues MARSLIGHT_LOCAL(enet_peer_reset_queues)
++#define enet_peer_send MARSLIGHT_LOCAL(enet_peer_send)
++#define enet_peer_setup_outgoing_command MARSLIGHT_LOCAL(enet_peer_setup_outgoing_command)
++#define enet_peer_throttle MARSLIGHT_LOCAL(enet_peer_throttle)
++#define enet_peer_throttle_configure MARSLIGHT_LOCAL(enet_peer_throttle_configure)
++#define enet_peer_timeout MARSLIGHT_LOCAL(enet_peer_timeout)
++#define enet_protocol_command_size MARSLIGHT_LOCAL(enet_protocol_command_size)
++#define enet_range_coder_compress MARSLIGHT_LOCAL(enet_range_coder_compress)
++#define enet_range_coder_create MARSLIGHT_LOCAL(enet_range_coder_create)
++#define enet_range_coder_decompress MARSLIGHT_LOCAL(enet_range_coder_decompress)
++#define enet_range_coder_destroy MARSLIGHT_LOCAL(enet_range_coder_destroy)
++#define enet_socket_accept MARSLIGHT_LOCAL(enet_socket_accept)
++#define enet_socket_bind MARSLIGHT_LOCAL(enet_socket_bind)
++#define enet_socket_connect MARSLIGHT_LOCAL(enet_socket_connect)
++#define enet_socket_create MARSLIGHT_LOCAL(enet_socket_create)
++#define enet_socket_destroy MARSLIGHT_LOCAL(enet_socket_destroy)
++#define enet_socket_get_address MARSLIGHT_LOCAL(enet_socket_get_address)
++#define enet_socket_get_option MARSLIGHT_LOCAL(enet_socket_get_option)
++#define enet_socket_listen MARSLIGHT_LOCAL(enet_socket_listen)
++#define enet_socket_receive MARSLIGHT_LOCAL(enet_socket_receive)
++#define enet_socket_send MARSLIGHT_LOCAL(enet_socket_send)
++#define enet_socket_set_option MARSLIGHT_LOCAL(enet_socket_set_option)
++#define enet_socket_shutdown MARSLIGHT_LOCAL(enet_socket_shutdown)
++#define enet_socket_wait MARSLIGHT_LOCAL(enet_socket_wait)
++#define enet_socketset_select MARSLIGHT_LOCAL(enet_socketset_select)
++#define enet_time_get MARSLIGHT_LOCAL(enet_time_get)
++#define enet_time_set MARSLIGHT_LOCAL(enet_time_set)
++#define enterLowLatencyMode MARSLIGHT_LOCAL(enterLowLatencyMode)
++#define exitLowLatencyMode MARSLIGHT_LOCAL(exitLowLatencyMode)
++#define extendBuffer MARSLIGHT_LOCAL(extendBuffer)
++#define extractVersionQuadFromString MARSLIGHT_LOCAL(extractVersionQuadFromString)
++#define fakeArCallbacks MARSLIGHT_LOCAL(fakeArCallbacks)
++#define fixupMissingCallbacks MARSLIGHT_LOCAL(fixupMissingCallbacks)
++#define flushInputOnControlStream MARSLIGHT_LOCAL(flushInputOnControlStream)
++#define freeMessage MARSLIGHT_LOCAL(freeMessage)
++#define freeOptionList MARSLIGHT_LOCAL(freeOptionList)
++#define getLocalAddressByUdpConnect MARSLIGHT_LOCAL(getLocalAddressByUdpConnect)
++#define getOptionContent MARSLIGHT_LOCAL(getOptionContent)
++#define getSdpPayloadForStreamConfig MARSLIGHT_LOCAL(getSdpPayloadForStreamConfig)
++#define gracefullyDisconnectEnetPeer MARSLIGHT_LOCAL(gracefullyDisconnectEnetPeer)
++#define initializeAudioStream MARSLIGHT_LOCAL(initializeAudioStream)
++#define initializeControlStream MARSLIGHT_LOCAL(initializeControlStream)
++#define initializeInputStream MARSLIGHT_LOCAL(initializeInputStream)
++#define initializePlatform MARSLIGHT_LOCAL(initializePlatform)
++#define initializePlatformSockets MARSLIGHT_LOCAL(initializePlatformSockets)
++#define initializeVideoDepacketizer MARSLIGHT_LOCAL(initializeVideoDepacketizer)
++#define initializeVideoStream MARSLIGHT_LOCAL(initializeVideoStream)
++#define insertOption MARSLIGHT_LOCAL(insertOption)
++#define isControlDataInTransit MARSLIGHT_LOCAL(isControlDataInTransit)
++#define isInSubnetV6 MARSLIGHT_LOCAL(isInSubnetV6)
++#define isNat64SynthesizedAddress MARSLIGHT_LOCAL(isNat64SynthesizedAddress)
++#define isPrivateNetworkAddress MARSLIGHT_LOCAL(isPrivateNetworkAddress)
++#define isReferenceFrameInvalidationEnabled MARSLIGHT_LOCAL(isReferenceFrameInvalidationEnabled)
++#define isReferenceFrameInvalidationSupportedByDecoder MARSLIGHT_LOCAL(isReferenceFrameInvalidationSupportedByDecoder)
++#define isSocketReadable MARSLIGHT_LOCAL(isSocketReadable)
++#define notifyAudioPortNegotiationComplete MARSLIGHT_LOCAL(notifyAudioPortNegotiationComplete)
++#define notifyFrameLost MARSLIGHT_LOCAL(notifyFrameLost)
++#define notifyKeyFrameReceived MARSLIGHT_LOCAL(notifyKeyFrameReceived)
++#define obl_alloc MARSLIGHT_LOCAL(obl_alloc)
++#define obl_free MARSLIGHT_LOCAL(obl_free)
++#define obl_swap MARSLIGHT_LOCAL(obl_swap)
++#define oblas_get_impl MARSLIGHT_LOCAL(oblas_get_impl)
++#define parseRtspMessage MARSLIGHT_LOCAL(parseRtspMessage)
++#define parseSdpAttributeToInt MARSLIGHT_LOCAL(parseSdpAttributeToInt)
++#define parseSdpAttributeToUInt MARSLIGHT_LOCAL(parseSdpAttributeToUInt)
++#define performRtspHandshake MARSLIGHT_LOCAL(performRtspHandshake)
++#define pfnQOSAddSocketToFlow MARSLIGHT_LOCAL(pfnQOSAddSocketToFlow)
++#define pfnQOSCloseHandle MARSLIGHT_LOCAL(pfnQOSCloseHandle)
++#define pfnQOSCreateHandle MARSLIGHT_LOCAL(pfnQOSCreateHandle)
++#define pfnWlanCloseHandle MARSLIGHT_LOCAL(pfnWlanCloseHandle)
++#define pfnWlanEnumInterfaces MARSLIGHT_LOCAL(pfnWlanEnumInterfaces)
++#define pfnWlanFreeMemory MARSLIGHT_LOCAL(pfnWlanFreeMemory)
++#define pfnWlanOpenHandle MARSLIGHT_LOCAL(pfnWlanOpenHandle)
++#define pfnWlanSetInterface MARSLIGHT_LOCAL(pfnWlanSetInterface)
++#define pollSocketInterruptible MARSLIGHT_LOCAL(pollSocketInterruptible)
++#define pollSockets MARSLIGHT_LOCAL(pollSockets)
++#define queueRtpPacket MARSLIGHT_LOCAL(queueRtpPacket)
++#define readFirstFrame MARSLIGHT_LOCAL(readFirstFrame)
++#define recvUdpSocket MARSLIGHT_LOCAL(recvUdpSocket)
++#define reed_solomon_aligned_alloc MARSLIGHT_LOCAL(reed_solomon_aligned_alloc)
++#define reed_solomon_decode MARSLIGHT_LOCAL(reed_solomon_decode)
++#define reed_solomon_encode MARSLIGHT_LOCAL(reed_solomon_encode)
++#define reed_solomon_free MARSLIGHT_LOCAL(reed_solomon_free)
++#define reed_solomon_init MARSLIGHT_LOCAL(reed_solomon_init)
++#define reed_solomon_new MARSLIGHT_LOCAL(reed_solomon_new)
++#define reed_solomon_new_static MARSLIGHT_LOCAL(reed_solomon_new_static)
++#define reed_solomon_padded_size MARSLIGHT_LOCAL(reed_solomon_padded_size)
++#define reed_solomon_release MARSLIGHT_LOCAL(reed_solomon_release)
++#define requestDecoderRefresh MARSLIGHT_LOCAL(requestDecoderRefresh)
++#define resolveHostName MARSLIGHT_LOCAL(resolveHostName)
++#define sendInputPacketOnControlStream MARSLIGHT_LOCAL(sendInputPacketOnControlStream)
++#define sendMtuSafe MARSLIGHT_LOCAL(sendMtuSafe)
++#define serializeRtspMessage MARSLIGHT_LOCAL(serializeRtspMessage)
++#define serviceEnetHost MARSLIGHT_LOCAL(serviceEnetHost)
++#define setNonFatalRecvTimeoutMs MARSLIGHT_LOCAL(setNonFatalRecvTimeoutMs)
++#define setRecorderCallbacks MARSLIGHT_LOCAL(setRecorderCallbacks)
++#define setSocketNonBlocking MARSLIGHT_LOCAL(setSocketNonBlocking)
++#define setThreadNameWin32 MARSLIGHT_LOCAL(setThreadNameWin32)
++#define shutdownTcpSocket MARSLIGHT_LOCAL(shutdownTcpSocket)
++#define sleepInterruptible MARSLIGHT_LOCAL(sleepInterruptible)
++#define startAudioStream MARSLIGHT_LOCAL(startAudioStream)
++#define startControlStream MARSLIGHT_LOCAL(startControlStream)
++#define startInputStream MARSLIGHT_LOCAL(startInputStream)
++#define startVideoStream MARSLIGHT_LOCAL(startVideoStream)
++#define stopAudioStream MARSLIGHT_LOCAL(stopAudioStream)
++#define stopControlStream MARSLIGHT_LOCAL(stopControlStream)
++#define stopInputStream MARSLIGHT_LOCAL(stopInputStream)
++#define stopVideoDepacketizer MARSLIGHT_LOCAL(stopVideoDepacketizer)
++#define stopVideoStream MARSLIGHT_LOCAL(stopVideoStream)
++#define validateDecodeUnitForPlayback MARSLIGHT_LOCAL(validateDecodeUnitForPlayback)
+diff --git a/src/AudioStream.c b/src/AudioStream.c
+index 4310716d2a551a18268560897f52a3619dfee6aa..0238ab3258d355aeac728bb7c4330b836c22f3f6 100644
+--- a/src/AudioStream.c
++++ b/src/AudioStream.c
+@@ -1,3 +1,4 @@
++// Modified for Marslight, 2026. See VENDOR_NOTICES.md.
+ #include "Limelight-internal.h"
+ 
+ static SOCKET rtpSocket = INVALID_SOCKET;
+@@ -16,7 +17,6 @@ static unsigned short lastSeq;
+ 
+ static bool pingThreadStarted;
+ static atomic_bool receivedDataFromPeer; // Read by stopAudioStream()
+-static uint64_t firstReceiveTime;
+ 
+ #ifdef LC_DEBUG
+ #define INVALID_OPUS_HEADER 0x00
+@@ -71,7 +71,6 @@ int initializeAudioStream(void) {
+     lastSeq = 0;
+     atomic_store_explicit(&receivedDataFromPeer, false, memory_order_relaxed);
+     pingThreadStarted = false;
+-    firstReceiveTime = 0;
+     audioDecryptionCtx = PltCreateCryptoContext(0);
+ #ifdef LC_DEBUG
+     opusHeaderByte = INVALID_OPUS_HEADER;
+@@ -98,8 +97,7 @@ int notifyAudioPortNegotiationComplete(void) {
+         return LastSocketFail();
+     }
+ 
+-    // We may receive audio before our threads are started, but that's okay. We'll
+-    // drop the first 1 second of audio packets to catch up with the backlog.
++    // AudioReceiveThreadProc handles any backlog queued before startup.
+     int err = PltCreateThread("AudioPing", AudioPingThreadProc, NULL, &udpPingThread);
+     if (err != 0) {
+         return err;
+@@ -246,6 +244,12 @@ static void decodeInputData(PQUEUED_AUDIO_PACKET packet) {
+     }
+ }
+ 
++uint32_t audioStartupPacketsToDrop(int packetDurationMs, bool sunshine) {
++    // Sunshine starts capture after the audio ping. Even the first packet
++    // can contain live sound, so reserve the startup discard for GFE.
++    return sunshine ? 0 : 500 / packetDurationMs;
++}
++
+ static void AudioReceiveThreadProc(void* context) {
+     PRTP_PACKET rtp;
+     PQUEUED_AUDIO_PACKET packet;
+@@ -255,7 +259,7 @@ static void AudioReceiveThreadProc(void* context) {
+     int waitingForAudioMs;
+ 
+     packet = NULL;
+-    packetsToDrop = 500 / AudioPacketDuration;
++    packetsToDrop = 0;
+ 
+     if (setNonFatalRecvTimeoutMs(rtpSocket, UDP_RECV_POLL_TIMEOUT_MS) < 0) {
+         // SO_RCVTIMEO failed, so use select() to wait
+@@ -307,12 +311,8 @@ static void AudioReceiveThreadProc(void* context) {
+ 
+         if (!atomic_exchange_explicit(&receivedDataFromPeer, true, memory_order_relaxed)) {
+             Limelog("Received first audio packet after %d ms\n", waitingForAudioMs);
+-
+-            if (firstReceiveTime != 0) {
+-                // XXX firstReceiveTime is never set here...
+-                // We're already dropping 500ms of audio so this probably doesn't matter
+-                packetsToDrop += (uint32_t)(PltGetMillis() - firstReceiveTime) / AudioPacketDuration;
+-            }
++            packetsToDrop = audioStartupPacketsToDrop(AudioPacketDuration, IS_SUNSHINE());
++            rtpAudioQueue.allowAlignedStart = packetsToDrop == 0;
+ 
+             Limelog("Initial audio resync period: %d milliseconds\n", packetsToDrop * AudioPacketDuration);
+         }
+diff --git a/src/Connection.c b/src/Connection.c
+index c07b7b07cc5e1c09128f4fd6f90b2617b76cf925..59ebea3f98d6d19bc94af208957ccdf0e7307d64 100644
+--- a/src/Connection.c
++++ b/src/Connection.c
+@@ -1,10 +1,13 @@
++// Modified for Marslight, 2026. See VENDOR_NOTICES.md.
+ #include "Limelight-internal.h"
+ 
+ static int stage = STAGE_NONE;
+ static ConnListenerConnectionTerminated originalTerminationCallback;
+ static atomic_bool alreadyTerminated;
++#ifndef MARSLIGHT_QUEUE_TERMINATION
+ static PLT_THREAD terminationCallbackThread;
+ static int terminationCallbackErrorCode;
++#endif
+ 
+ // Common globals
+ char* RemoteAddrString;
+@@ -143,22 +146,18 @@ void LiStopConnection(void) {
+     }
+ }
+ 
++#ifndef MARSLIGHT_QUEUE_TERMINATION
+ static void terminationCallbackThreadFunc(void* context)
+ {
+     // Invoke the client's termination callback
+     originalTerminationCallback(terminationCallbackErrorCode);
+ }
++#endif
+ 
+-// This shim callback runs the client's connectionTerminated() callback on a
+-// separate thread. This is neccessary because other internal threads directly
+-// invoke this callback. That can result in a deadlock if the client
+-// calls LiStopConnection() in the callback when the cleanup code
+-// attempts to join the thread that the termination callback (and LiStopConnection)
+-// is running on.
++// Upstream callers may stop a session from inside the termination callback.
++// They need a separate thread to avoid joining the calling worker itself.
+ static void ClInternalConnectionTerminated(int errorCode)
+ {
+-    int err;
+-
+     // Ensure only one thread triggers connection termination
+     if (atomic_exchange_explicit(&alreadyTerminated, true, memory_order_acq_rel)) {
+         return;
+@@ -169,6 +168,13 @@ static void ClInternalConnectionTerminated(int errorCode)
+         return;
+     }
+ 
++#ifdef MARSLIGHT_QUEUE_TERMINATION
++    // Marslight's callback only enqueues an event. LiStopConnection runs on
++    // the transport owner and joins the producer before reusing this slot.
++    // Detaching AsyncTerm here could deliver an old error to a new session.
++    originalTerminationCallback(errorCode);
++#else
++    int err;
+     terminationCallbackErrorCode = errorCode;
+ 
+     // Invoke the termination callback on a separate thread
+@@ -181,6 +187,7 @@ static void ClInternalConnectionTerminated(int errorCode)
+ 
+     // Detach the thread since we never wait on it
+     PltDetachThread(&terminationCallbackThread);
++#endif
+ }
+ 
+ static bool parseRtspPortNumberFromUrl(const char* rtspSessionUrl, uint16_t* port)
+@@ -357,7 +364,7 @@ int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION stre
+             // Sleep for a second and try again. It's possible that we've attempt to connect
+             // before the host has gotten around to listening on the RTSP port. Give it some
+             // time before retrying.
+-            PltSleepMs(1000);
++            sleepInterruptible(1000);
+             err = resolveHostName(serverInfo->address, AF_UNSPEC, RtspPortNumber, &RemoteAddr, &AddrLen);
+         }
+     }
+@@ -535,11 +542,14 @@ int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION stre
+     ListenerCallbacks.stageComplete(STAGE_INPUT_STREAM_START);
+     Limelog("done\n");
+     
+-    // Wiggle the mouse a bit to wake the display up
++#ifndef MARSLIGHT_NO_STARTUP_MOUSE
++    // Wiggle the mouse a bit to wake the display up. Marslight may be
++    // connecting a background stream whose host must not receive input.
+     LiSendMouseMoveEvent(1, 1);
+     PltSleepMs(10);
+     LiSendMouseMoveEvent(-1, -1);
+     PltSleepMs(10);
++#endif
+ 
+     ListenerCallbacks.connectionStarted();
+ 
+diff --git a/src/ConnectionTester.c b/src/ConnectionTester.c
+index d993834fc3eedab530e223d4986da458fab2d23a..58d2e038e903cbb61fe179fa888e54bf55234613 100644
+--- a/src/ConnectionTester.c
++++ b/src/ConnectionTester.c
+@@ -1,3 +1,4 @@
++// Modified for Marslight, 2026. See VENDOR_NOTICES.md.
+ #include "Limelight-internal.h"
+ 
+ #define TEST_PORT_TIMEOUT_SEC 3
+@@ -132,6 +133,11 @@ unsigned int LiTestClientConnectivity(const char* testServer, unsigned short ref
+         return ML_TEST_RESULT_INCONCLUSIVE;
+     }
+ 
++#ifdef MARSLIGHT_PROMPT_INTERRUPT
++    // LiStopConnection() leaves this set, which would end the test at once.
++    ConnectionInterrupted = false;
++#endif
++
+     err = resolveHostName(testServer, AF_UNSPEC, TCP_PORT_FLAG_ALWAYS_TEST | referencePort, &address, &address_length);
+     if (err != 0) {
+         failingPortFlags = ML_TEST_RESULT_INCONCLUSIVE;
+diff --git a/src/Limelight-internal.h b/src/Limelight-internal.h
+index d41a55c45b65d173d9ec65d7dc08c9aa7d5642de..28ff93fe5a050cc9dca6a0f837d1c5f1005e9923 100644
+--- a/src/Limelight-internal.h
++++ b/src/Limelight-internal.h
+@@ -1,3 +1,4 @@
++// Modified for Marslight, 2026. See VENDOR_NOTICES.md.
+ #pragma once
+ 
+ #include "Platform.h"
+@@ -101,6 +102,14 @@ extern uint32_t EncryptionFeaturesEnabled;
+ // Internal macro for checking the magic byte of the audio configuration value
+ #define MAGIC_BYTE_FROM_AUDIO_CONFIG(x) ((x) & 0xFF)
+ 
++#ifdef MARSLIGHT_PROMPT_INTERRUPT
++int pollSocketInterruptible(struct pollfd* pollFd, int timeoutMs);
++void sleepInterruptible(int ms);
++#else
++#define pollSocketInterruptible(pollFd, timeoutMs) pollSockets(pollFd, 1, timeoutMs)
++#define sleepInterruptible(ms) PltSleepMs(ms)
++#endif
++
+ int serviceEnetHost(ENetHost* client, ENetEvent* event, enet_uint32 timeoutMs);
+ int gracefullyDisconnectEnetPeer(ENetHost* host, ENetPeer* peer, enet_uint32 lingerTimeoutMs);
+ int extractVersionQuadFromString(const char* string, int* quad);
+@@ -142,6 +151,7 @@ int startVideoStream(void* rendererContext, int drFlags);
+ void stopVideoStream(void);
+ 
+ int initializeAudioStream(void);
++uint32_t audioStartupPacketsToDrop(int packetDurationMs, bool sunshine);
+ int notifyAudioPortNegotiationComplete(void);
+ void destroyAudioStream(void);
+ int startAudioStream(void* audioContext, int arFlags);
+diff --git a/src/Limelight.h b/src/Limelight.h
+index 552d54ad41818805d2cfd96511b4cc6f75a0e2da..d60ee607d749f1dbc994d847694c98da2616fdea 100644
+--- a/src/Limelight.h
++++ b/src/Limelight.h
+@@ -1,3 +1,4 @@
++// Modified for Marslight, 2026. See VENDOR_NOTICES.md.
+ //
+ // This header exposes the public streaming API for client usage
+ //
+@@ -897,13 +898,13 @@ typedef struct _RTP_AUDIO_STATS {
+ void LiGetRTPAudioStats(PRTP_AUDIO_STATS stats);
+ 
+ // Populates a caller-supplied struct containing various statistics about the RTP video stream.
+-// Right now this is mainly used to track total video and FEC packets, as there are
+-// many video stats already implemented at a higher level in moonlight-qt.
++// Marslight: cumulative packet counts for FEC blocks observed by this queue.
++// Blocks that never arrived have unknown size and contribute no packets.
+ typedef struct _RTP_VIDEO_STATS {
+-    uint32_t packetCountVideo;         // total video packets
+-    uint32_t packetCountFec;           // total packets of type FEC
+-    uint32_t packetCountFecRecovered;  // a packet was saved
+-    uint32_t packetCountFecFailed;     // tried to recover but too much was lost
++    uint32_t packetCountVideo;         // declared data packets (including missing)
++    uint32_t packetCountFec;           // declared parity packets
++    uint32_t packetCountFecRecovered;  // missing data packets repaired using parity
++    uint32_t packetCountFecFailed;     // missing data packets in abandoned blocks
+     uint32_t packetCountOOS;           // out-of-sequence packets
+     uint32_t packetCountInvalid;       // corrupted packets, etc
+     uint32_t packetCountFecInvalid;    // invalid FEC packet
+diff --git a/src/Misc.c b/src/Misc.c
+index e3cd6b0f61d6da5805adccccae3cb7eae20e8183..8f815cb7cebb7b7e89815174fb89e8c6c8974bf6 100644
+--- a/src/Misc.c
++++ b/src/Misc.c
+@@ -1,3 +1,4 @@
++// Modified for Marslight, 2026. See VENDOR_NOTICES.md.
+ #include "Limelight-internal.h"
+ 
+ #define ENET_INTERNAL_TIMEOUT_MS 100
+@@ -36,6 +37,39 @@ static int serviceEnetHostInternal(ENetHost* client, ENetEvent* event, enet_uint
+     return ret;
+ }
+ 
++#ifdef MARSLIGHT_PROMPT_INTERRUPT
++#define INTERRUPT_CHECK_PERIOD_MS 100
++
++// Like pollSockets() with one socket, but fails with EINTR soon after
++// LiInterruptConnection() instead of waiting for the whole timeout.
++int pollSocketInterruptible(struct pollfd* pollFd, int timeoutMs) {
++    for (;;) {
++        int selectedTimeout = timeoutMs < INTERRUPT_CHECK_PERIOD_MS ? timeoutMs : INTERRUPT_CHECK_PERIOD_MS;
++        int ret;
++
++        if (ConnectionInterrupted) {
++            Limelog("TCP wait interrupted\n");
++            SetLastSocketError(EINTR);
++            return -1;
++        }
++
++        ret = pollSockets(pollFd, 1, selectedTimeout);
++        timeoutMs -= selectedTimeout;
++        if (ret != 0 || timeoutMs <= 0) {
++            return ret;
++        }
++    }
++}
++
++void sleepInterruptible(int ms) {
++    while (ms > 0 && !ConnectionInterrupted) {
++        int selectedTime = ms < INTERRUPT_CHECK_PERIOD_MS ? ms : INTERRUPT_CHECK_PERIOD_MS;
++        PltSleepMs(selectedTime);
++        ms -= selectedTime;
++    }
++}
++#endif
++
+ int serviceEnetHost(ENetHost* client, ENetEvent* event, enet_uint32 timeoutMs) {
+     return serviceEnetHostInternal(client, event, timeoutMs, false);
+ }
+diff --git a/src/PlatformSockets.c b/src/PlatformSockets.c
+index 25236a1d4fbd49c253cba6d8d6d79d459389fccb..e9af3574ea04d7ffac2c3a50f9068a5e465e3006 100644
+--- a/src/PlatformSockets.c
++++ b/src/PlatformSockets.c
+@@ -1,3 +1,4 @@
++// Modified for Marslight, 2026. See VENDOR_NOTICES.md.
+ #include "Limelight-internal.h"
+ 
+ #define TEST_PORT_TIMEOUT_SEC 3
+@@ -523,7 +524,7 @@ SOCKET connectTcpSocket(struct sockaddr_storage* dstaddr, SOCKADDR_LEN addrlen,
+     // Wait for the connection to complete or the timeout to elapse
+     pfd.fd = s;
+     pfd.events = POLLOUT;
+-    err = pollSockets(&pfd, 1, timeoutSec * 1000);
++    err = pollSocketInterruptible(&pfd, timeoutSec * 1000);
+     if (err < 0) {
+         // pollSockets() failed
+         err = LastSocketError();
+@@ -679,6 +680,13 @@ int resolveHostName(const char* host, int family, int tcpTestPort, struct sockad
+     int err;
+     bool needsFallbackV4 = false;
+ 
++#ifdef MARSLIGHT_PROMPT_INTERRUPT
++    // Callers try again with other ports, and each lookup can block.
++    if (ConnectionInterrupted) {
++        return -1;
++    }
++#endif
++
+     memset(&hints, 0, sizeof(hints));
+     hints.ai_family = family;
+     hints.ai_flags = AI_ADDRCONFIG;
+diff --git a/src/RtpAudioQueue.c b/src/RtpAudioQueue.c
+index 8fbbe192ae0f57a3f34e6c43cc2140c28eef6712..d2131a4a97108735a6b946556e798918dd7907f8 100644
+--- a/src/RtpAudioQueue.c
++++ b/src/RtpAudioQueue.c
+@@ -1,3 +1,4 @@
++// Modified for Marslight, 2026. See VENDOR_NOTICES.md.
+ #include "Limelight-internal.h"
+ 
+ #include <rs.h>
+@@ -287,13 +288,19 @@ static PRTPA_FEC_BLOCK getFecBlockForRtpPacket(PRTP_AUDIO_QUEUE queue, PRTP_PACK
+         return NULL;
+     }
+ 
+-    // Synchronize the nextRtpSequenceNumber and oldestRtpBaseSequenceNumber values
+-    // when the connection begins. Start on the next FEC block boundary, so we can
+-    // be sure we aren't starting in the middle (which will lead to a spurious audio
+-    // data block recovery warning on connection start if we miss more than 2 packets).
+-    if (queue->synchronizing && queue->oldestRtpBaseSequenceNumber == 0) {
+-        queue->nextRtpSequenceNumber = queue->oldestRtpBaseSequenceNumber = fecBlockBaseSeqNum + RTPA_DATA_SHARDS;
+-        return NULL;
++    // Zero is a valid starting sequence and the boundary after 65532.
++    // Keep synchronization active until the first full block completes.
++    if (!queue->hasBaseSequence) {
++        queue->hasBaseSequence = true;
++        // After initial Sunshine silence, accept the first block only if
++        // its first data shard is present. Otherwise skip the partial block
++        // as usual to avoid reporting spurious loss during startup.
++        if (!queue->allowAlignedStart || packet->packetType != RTP_PAYLOAD_TYPE_AUDIO ||
++                packet->sequenceNumber != fecBlockBaseSeqNum || blockSize == 0) {
++            queue->nextRtpSequenceNumber = queue->oldestRtpBaseSequenceNumber = U16(fecBlockBaseSeqNum + RTPA_DATA_SHARDS);
++            return NULL;
++        }
++        queue->nextRtpSequenceNumber = queue->oldestRtpBaseSequenceNumber = fecBlockBaseSeqNum;
+     }
+ 
+     // Drop packets from FEC blocks that have already been completed
+diff --git a/src/RtpAudioQueue.h b/src/RtpAudioQueue.h
+index 8950b2abb10629435880dc1c384b370ce9feaab9..3a0465d614706fa87485cc87102e4a16a39c2fe2 100644
+--- a/src/RtpAudioQueue.h
++++ b/src/RtpAudioQueue.h
+@@ -1,3 +1,4 @@
++// Modified for Marslight, 2026. See VENDOR_NOTICES.md.
+ #pragma once
+ 
+ #include "Video.h"
+@@ -75,6 +76,8 @@ typedef struct _RTP_AUDIO_QUEUE {
+     bool receivedOosData;
+     bool synchronizing;
+     bool incompatibleServer;
++    bool allowAlignedStart;
++    bool hasBaseSequence;
+ 
+     RTP_AUDIO_QUEUE_STATS stats;
+ } RTP_AUDIO_QUEUE, *PRTP_AUDIO_QUEUE;
+diff --git a/src/RtpVideoQueue.c b/src/RtpVideoQueue.c
+index 5133a65637246af385d4b1f7e32758a055293c2f..11dc1e66b93925a0a48387d4db79e8fff39f0682 100644
+--- a/src/RtpVideoQueue.c
++++ b/src/RtpVideoQueue.c
+@@ -1,3 +1,4 @@
++// Modified for Marslight, 2026. See VENDOR_NOTICES.md.
+ #include "Limelight-internal.h"
+ 
+ #include <rs.h>
+@@ -594,6 +595,14 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
+     if (queue->pendingFecBlockList.count == 0 || queue->currentFrameNumber != nvPacket->frameIndex ||
+             queue->multiFecCurrentBlockNumber != fecCurrentBlockNumber) {
+         if (queue->pendingFecBlockList.count != 0) {
++            // Marslight: account only when abandoning an observed block.
++            // A speculative loss report can be reversed by a late packet.
++            if (queue->bufferDataPackets > queue->receivedDataPackets) {
++                atomic_fetch_add_explicit(&queue->stats.packetCountFecFailed,
++                                          queue->bufferDataPackets - queue->receivedDataPackets,
++                                          memory_order_relaxed);
++            }
++
+             // Report the final status of the FEC queue before dropping this frame
+             reportFinalFrameFecStatus(queue);
+ 
+@@ -776,6 +785,14 @@ int RtpvAddPacket(PRTP_VIDEO_QUEUE queue, PRTP_PACKET packet, int length, PRTPV_
+         // Try to submit this frame. If we haven't received enough packets,
+         // this will fail and we'll keep waiting.
+         if (reconstructFrame(queue) == 0) {
++            // Marslight: count original data shards actually repaired after
++            // validating the reconstructed block. Never count parity shards.
++            if (queue->bufferDataPackets > queue->receivedDataPackets) {
++                atomic_fetch_add_explicit(&queue->stats.packetCountFecRecovered,
++                                          queue->bufferDataPackets - queue->receivedDataPackets,
++                                          memory_order_relaxed);
++            }
++
+             // Stage the complete FEC block for use once reassembly is complete
+             stageCompleteFecBlock(queue);
+ 
+diff --git a/src/RtspConnection.c b/src/RtspConnection.c
+index 33b1d431aeafeb206eb34792902fc937bf2b3079..cdac928a8ce04d07ece8bf118101edad19d27a5b 100644
+--- a/src/RtspConnection.c
++++ b/src/RtspConnection.c
+@@ -1,3 +1,4 @@
++// Modified for Marslight, 2026. See VENDOR_NOTICES.md.
+ #include "Limelight-internal.h"
+ #include "Rtsp.h"
+ 
+@@ -409,7 +410,7 @@ static bool transactRtspMessageTcp(PRTSP_MESSAGE request, PRTSP_MESSAGE response
+             *error = LastSocketError();
+             if (*error == ECONNREFUSED) {
+                 // Try again after 500 ms on ECONNREFUSED
+-                PltSleepMs(RTSP_RETRY_DELAY_MS);
++                sleepInterruptible(RTSP_RETRY_DELAY_MS);
+             }
+             else {
+                 // Fail if we get some other error
+@@ -466,7 +467,7 @@ static bool transactRtspMessageTcp(PRTSP_MESSAGE request, PRTSP_MESSAGE response
+ 
+         pfd.fd = sock;
+         pfd.events = POLLIN;
+-        err = pollSockets(&pfd, 1, RTSP_RECEIVE_TIMEOUT_SEC * 1000);
++        err = pollSocketInterruptible(&pfd, RTSP_RECEIVE_TIMEOUT_SEC * 1000);
+         if (err == 0) {
+             *error = ETIMEDOUT;
+             Limelog("RTSP request timed out\n");

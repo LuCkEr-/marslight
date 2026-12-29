@@ -1,0 +1,38 @@
+Marslight changes to xattr 0.2.3 from crates.io.
+Apply with: git apply --directory=vendor/xattr-0.2.3 vendor/patches/xattr-0.2.3.patch
+Not vendored:
+  .cargo_vcs_info.json
+  .cirrus.yml
+  .gitignore
+  .travis.yml
+  Cargo.toml.orig
+
+diff --git a/src/sys/mod.rs b/src/sys/mod.rs
+index 4724826b509d34e51c7226f2c6922d236dc06a9f..b6554e1130ab892156871d8756be77f65b9a5aee 100644
+--- a/src/sys/mod.rs
++++ b/src/sys/mod.rs
+@@ -1,3 +1,4 @@
++// Modified for Marslight, 2026. See VENDOR_NOTICES.md.
+ macro_rules! platforms {
+     ($($($platform:expr);* => $module:ident),*) => {
+         $(
+@@ -8,7 +9,7 @@ macro_rules! platforms {
+             #[cfg(any($(target_os = $platform),*))]
+             pub use self::$module::*;
+ 
+-            #[cfg(any($(target_os = $platform),*))]
++            #[cfg(all(any($(target_os = $platform),*), not(any(target_os = "linux", target_os = "android"))))]
+             pub const ENOATTR: ::libc::c_int = ::libc::ENOATTR;
+         )*
+ 
+@@ -34,6 +35,10 @@ macro_rules! platforms {
+     }
+ }
+ 
++// Linux and Android return ENODATA when an extended attribute is absent.
++#[cfg(any(target_os = "linux", target_os = "android"))]
++pub const ENOATTR: ::libc::c_int = ::libc::ENODATA;
++
+ platforms! {
+     "android"; "linux"; "macos" => linux_macos,
+     "freebsd"; "netbsd" => bsd

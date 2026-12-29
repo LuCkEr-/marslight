@@ -1,0 +1,64 @@
+name: Bug report
+description: Something does not work or looks wrong
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Please report vulnerabilities as described in SECURITY.md, not here.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what did you see instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Marslight version
+      description: The output of `marslight --version`, and whether you use a package or your own build.
+      placeholder: 0.1.0, Windows zip
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux, X11
+        - Linux, Wayland
+        - Steam Deck
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and driver
+      description: Of the computer that runs Marslight. On Linux, also the distribution.
+      placeholder: Radeon RX 7800 XT, Mesa 25.2, Fedora 43
+    validations:
+      required: true
+  - type: input
+    id: decoder
+    attributes:
+      label: Decoder and codec
+      description: Click the signal bars on the stream. Both are at the top of the panel.
+      placeholder: VA-API, HEVC, 2560 x 1440 at 120 FPS
+  - type: input
+    id: host
+    attributes:
+      label: Host software and version
+      placeholder: Sunshine v2026.914 on Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >
+        The end of `logs/marslight.log` in the profile folder. Read it first and
+        remove names or addresses you do not want to share. Never attach
+        `identity.toml`.
+      render: text
