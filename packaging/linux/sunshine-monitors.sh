@@ -90,7 +90,7 @@ case $action in
         [[ $name =~ ^[[:alnum:]][[:alnum:]._\ -]*$ ]] || die "Invalid PC name"
         [[ -z $base || $base =~ ^[1-9][0-9]{3,4}$ ]] || die "Invalid first port"
         available=$(displays)
-        original= configured=
+        original='' configured=''
         stock_port=47989
         if [[ -r $stock/sunshine.conf ]]; then
             original=$(sed -nE 's/^[[:space:]]*output_name[[:space:]]*=[[:space:]]*([^ #]+).*/\1/p' "$stock/sunshine.conf" | tail -1)
