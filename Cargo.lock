@@ -3755,7 +3755,7 @@ dependencies = [
  "rusty_h265",
  "serde",
  "sha1",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "smol",
  "tempfile",
  "thiserror 2.0.21",
