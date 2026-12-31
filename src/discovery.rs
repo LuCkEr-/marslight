@@ -194,6 +194,10 @@ impl DiscoveryService {
     /// `_nvstream._tcp` service. With a `wait`, ask the network again and
     /// collect answers for that long. Without one, return what is known now.
     pub fn discover(&self, wait: Duration) -> Result<Vec<Host>, DiscoveryError> {
+        // Whoever listens for answers makes the firewall of Windows ask.
+        if std::env::var_os("MARSLIGHT_NO_DISCOVERY").is_some_and(|set| !set.is_empty()) {
+            return Ok(Vec::new());
+        }
         let mut browse = self.browse.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(active) = browse.as_mut()
             && (active.ended || !wait.is_zero())

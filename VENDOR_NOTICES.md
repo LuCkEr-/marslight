@@ -264,6 +264,7 @@ Cargo downloads these. Their sources are not in this repository.
 | AV1 in software | `filmcraft-av1` | MIT or Apache-2.0 |
 | Sound | `opus-pure`, `cpal` | BSD-3-Clause, Apache-2.0 |
 | Controllers | `gilrs` | MIT or Apache-2.0 |
+| Signature of updates | `ring` | Apache-2.0 and ISC |
 
 On Linux, the hardware decoder links the system's FFmpeg libraries, which this
 repository does not contain. The AppImage is the exception. It bundles
@@ -275,3 +276,8 @@ has both license texts and `packaging/linux/steam-deck.sh` with the exact
 configuration. Releases carry both source archives next to the AppImage. The
 package also contains the MIT-licensed
 [AppImage runtime](https://github.com/AppImage/type2-runtime).
+
+The Windows setup program is made with [Inno Setup](https://jrsoftware.org/isinfo.php),
+copyright 1997-2026 Jordan Russell, portions copyright 2000-2026 Martijn Laan,
+and contains its unmodified installer under the
+[Inno Setup License](https://jrsoftware.org/files/is/license.txt).

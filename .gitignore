@@ -4,6 +4,8 @@ __pycache__/
 # Profiles hold host records and a private key.
 /portable/
 identity.toml
+# The key that signs updates does not belong here either.
+*.pem
 *.local.toml
 /.tmp-sunshine/
 

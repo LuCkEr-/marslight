@@ -11,6 +11,7 @@ mod rows;
 mod session;
 mod sound;
 mod switches;
+mod updates;
 
 use custom::CustomField;
 use menus::Menus;
@@ -36,6 +37,7 @@ use gpui_kit::{
 use marslight::protocol::{StreamSettings, default_bitrate_mbps_for_profile};
 
 const TABS: [&str; 5] = ["Display", "Sound", "Controls", "Session", "About"];
+const ABOUT: usize = 4;
 const COLUMN_WIDTH: f32 = 960.;
 
 /// Everything the Preferences page keeps between frames.
@@ -88,6 +90,16 @@ impl State {
     #[cfg(feature = "gamepad-input")]
     pub(super) fn focus_tabs(&self, window: &mut Window) {
         self.tabs_focus.focus(window);
+    }
+
+    /// Whether the section about updates is on this tab.
+    pub(super) fn shows_updates(&self) -> bool {
+        self.tab == ABOUT
+    }
+
+    #[cfg(all(test, target_os = "linux"))]
+    pub(super) fn page(&self) -> PageScroll {
+        self.scroll.clone()
     }
 
     fn show_tab(&mut self, tab: usize) {
@@ -215,16 +227,17 @@ impl Library {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let display = self.preferences.display;
+        let updates = self.update_choice();
         self.preferences
             .menus
-            .sync(&self.settings, display, window, cx);
+            .sync(&self.settings, updates, display, window, cx);
         let active = self.preferences.tab;
         let subtitle = match active {
             1 if cfg!(feature = "audio-output") => {
                 "The sound of several streams changes immediately. Other settings apply to your next stream."
             }
             2 => "The F11 setting applies immediately. Other settings apply to your next stream.",
-            4 => "Version, diagnostics and your profile.",
+            ABOUT => "Version, updates, diagnostics and your profile.",
             _ => "Changes apply to your next stream.",
         };
         let header = stack()

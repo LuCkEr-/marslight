@@ -13,7 +13,11 @@ use gpui_kit::{
     Disableable, IconName,
     button::{Button, ButtonVariants},
 };
-use marslight::{config::AppConfig, discovery::Host, protocol::StreamSettings};
+use marslight::{
+    config::{AppConfig, Updates},
+    discovery::Host,
+    protocol::StreamSettings,
+};
 use std::{fmt::Write as _, path::PathBuf, time::Duration};
 
 /// Facts that help with a bug report. Computers are only counted: their names
@@ -142,9 +146,18 @@ impl Library {
         .detach();
     }
 
+    /// A choice that is not on this tab is not a part of the question either.
+    fn has_defaults(&self) -> bool {
+        self.settings == defaults(self.settings, self.players.len())
+            && (self.updates.kind.is_none() || self.update_choice() == Updates::default())
+    }
+
     fn reset_preferences(&mut self, cx: &mut Context<Self>) {
         self.preferences.confirm_reset = false;
         self.apply_settings(defaults(self.settings, self.players.len()));
+        if self.updates.kind.is_some() {
+            self.choose_updates(Updates::default(), cx);
+        }
         cx.notify();
     }
 
@@ -157,6 +170,7 @@ impl Library {
         } else {
             "Return every preference to its default. Computers and pairings stay."
         };
+        let page = &self.preferences.scroll;
         content
             .child(section(
                 "Marslight",
@@ -173,15 +187,22 @@ impl Library {
                         "Diagnostics",
                         "Version, display and stream settings for a bug report. No names or addresses.",
                         true,
-                        self.copy_button(cx),
+                        page.reveal("reveal-diagnostics", self.copy_button(cx), window, cx),
                     )
                     .into_any_element(),
                 ],
             ))
+            .child(self.updates_section(window, cx))
             .child(section(
                 "Profile",
                 [
-                    setting_row("Profile folder", folder, true, open_folder_button()).into_any_element(),
+                    setting_row(
+                        "Profile folder",
+                        folder,
+                        true,
+                        page.reveal("reveal-folder", open_folder_button(), window, cx),
+                    )
+                    .into_any_element(),
                     setting_row(
                         "Reset preferences",
                         reset_hint,
@@ -213,7 +234,7 @@ impl Library {
             let reset = button("reset-preferences")
                 .outline()
                 .label("Reset…")
-                .disabled(self.settings == defaults(self.settings, self.players.len()))
+                .disabled(self.has_defaults())
                 .on_click(cx.listener(|library, _, _, cx| {
                     library.preferences.confirm_reset = true;
                     cx.notify();

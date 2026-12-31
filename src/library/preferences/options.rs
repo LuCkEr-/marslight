@@ -4,7 +4,10 @@
 use crate::supported::playable;
 use gpui::Window;
 use gpui_kit::dropdown::DropdownItem;
-use marslight::protocol::{AudioConfiguration, FRAME_RATES, SIDES, SoundMix, VideoCodec};
+use marslight::{
+    config::Updates,
+    protocol::{AudioConfiguration, FRAME_RATES, SIDES, SoundMix, VideoCodec},
+};
 
 pub(super) type Resolution = (u16, u16);
 
@@ -209,6 +212,14 @@ pub(super) fn codecs() -> Vec<Choice<VideoCodec>> {
     .filter(|codec| playable(*codec))
     .map(|codec| Choice::new(codec, codec.label()))
     .collect()
+}
+
+pub(super) fn updates() -> Vec<Choice<Updates>> {
+    vec![
+        Choice::new(Updates::Automatic, "Install automatically"),
+        Choice::new(Updates::Notify, "Only tell me"),
+        Choice::new(Updates::Off, "Off"),
+    ]
 }
 
 fn audio_label(audio: AudioConfiguration) -> &'static str {

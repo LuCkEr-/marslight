@@ -46,3 +46,4 @@ pub mod session;
 #[cfg(feature = "native-core")]
 pub use session::{ConnectivityTestError, ConnectivityTestResult, test_client_connectivity};
 pub mod streaming;
+pub mod update;

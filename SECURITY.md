@@ -19,6 +19,12 @@ and addresses from logs first. Only the latest release receives fixes.
   of the user's profile directory. A `portable` directory has those of the
   drive it is on.
 - Access is always granted on the host, by typing the code there.
+- Updates are signed. Marslight only installs one that is newer than itself and
+  has a valid signature by a key that is part of the program, wherever the file
+  came from. Someone who controls the network or the releases on GitHub can keep
+  updates away, but cannot install anything.
+- The update of the `.deb` runs as root and trusts nothing that it gets from the
+  user. It checks a private copy of the package and leaves the rest to `apt`.
 
 ## What it does not protect
 
@@ -27,6 +33,12 @@ and addresses from logs first. Only the latest release receives fixes.
   place of a computer you have not paired yet.
 - Whether video, sound and input are encrypted depends on what the host
   negotiates. Do not expose a host to the internet directly. Use a VPN.
+- Whoever has the private key for updates and can change the releases can
+  install programs through them. [docs/releasing.md](docs/releasing.md#the-signing-key)
+  says how it is kept and replaced.
+- The Windows programs have no certificate that Windows knows, so Windows cannot
+  tell who made a first download. The [manual](docs/usage.md#install) shows how
+  to check it.
 - A paired host controls what it sends. The video decoders and the network
   core parse that data in C and C++ as well as Rust, inside the Marslight
   process and with your permissions. Pair only with computers you trust.

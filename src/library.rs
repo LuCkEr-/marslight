@@ -17,6 +17,7 @@ mod preferences;
 mod setup;
 mod sidebar;
 mod startup;
+mod updates;
 mod window_placement;
 #[cfg(all(test, target_os = "linux"))]
 mod window_tests;
@@ -75,6 +76,7 @@ pub(super) struct Library {
     preferences: preferences::State,
     navigation: navigation::State,
     placement: window_placement::PlacementWatch,
+    updates: updates::State,
     pub(super) busy: bool,
     scanning: bool,
     cancel_pair: Option<Arc<PairingAttempt>>,
@@ -149,6 +151,7 @@ impl Library {
             preferences: preferences::State::new(window, cx),
             navigation: navigation::State::new(cx),
             placement: Default::default(),
+            updates: updates::State::new(),
             scanning: false,
             busy: false,
             cancel_pair: None,
@@ -199,6 +202,7 @@ impl Library {
         cx.observe_window_bounds(window, Self::fit_covers).detach();
         self.start_latency_poll(cx);
         self.start_host_poll(window, cx);
+        self.start_updates(cx);
         // Streams in windows of their own play on while someone turns to the
         // library.
         cx.observe_window_activation(window, |library, window, cx| {
@@ -345,6 +349,9 @@ impl Render for Library {
         }
         if let Some(message) = &self.notice {
             main = main.child(self.notice_bar(message, cx));
+        }
+        if let Some(bar) = self.update_bar(cx) {
+            main = main.child(bar);
         }
         root.child(self.sidebar(window, cx)).child(
             main.child(

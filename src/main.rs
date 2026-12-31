@@ -82,6 +82,8 @@ fn main() {
             .expect("could not open the Marslight window");
             cx.activate(true);
         });
+    // Under Linux this can turn the process into the new version.
+    marslight::update::finish();
     marslight::logging::flush();
     #[cfg(target_os = "linux")]
     marslight::platform::exit_at_once();

@@ -32,6 +32,10 @@ change in [VENDOR_NOTICES.md](VENDOR_NOTICES.md). If you touch scripts or
 documents, run the scripts and Python tests in
 [docs/testing.md](docs/testing.md#automatic-checks).
 
+A change that people notice gets an entry under **Unreleased** in the
+[changelog](CHANGELOG.md), which becomes the text of the release. The version
+itself is only raised [for a release](docs/releasing.md).
+
 Say in the pull request what you tested on which hardware, and what you could
 not test. The live fixtures in [docs/testing.md](docs/testing.md) work on one
 machine with a Linux Sunshine and need no second PC.

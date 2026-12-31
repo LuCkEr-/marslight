@@ -1,0 +1,61 @@
+name: Prepare release
+
+# Makes a branch with the next version. release.yml builds it once it is merged.
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: The number to raise
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      version:
+        description: Or an exact version, such as 0.2.0
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+      - name: Set the version and move the changes under it
+        id: prepare
+        env:
+          STEP: ${{ inputs.step }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          version=$(python3 packaging/release.py prepare "${VERSION:-$STEP}")
+          python3 packaging/release.py check "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      # GitHub runs no checks on a pull request that a workflow opens, so this
+      # ends with a link for the person who started it.
+      - name: Push the branch and link to its pull request
+        env:
+          VERSION: ${{ steps.prepare.outputs.version }}
+        run: |
+          branch="release/v$VERSION"
+          if git ls-remote --exit-code origin "refs/heads/$branch" > branch.txt; then
+            echo "::error::The branch $branch exists already. Merge or delete it first"
+            exit 1
+          fi
+          git switch --quiet --create "$branch"
+          git config user.name "$GITHUB_ACTOR"
+          git config user.email "$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com"
+          git commit --quiet --all --message "Release Marslight $VERSION"
+          git push --quiet origin "$branch"
+          {
+            echo "## Marslight $VERSION"
+            echo
+            echo "**[Open the pull request]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/master...$branch?expand=1)**"
+            echo "and merge it when its checks have passed. These changes are in it:"
+            echo
+            python3 packaging/release.py notes "$VERSION"
+          } >> "$GITHUB_STEP_SUMMARY"

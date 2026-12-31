@@ -10,13 +10,19 @@ out="$target/linux-release"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
-cargo build --locked --release --bin marslight
-version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
 # shellcheck source=/dev/null
-version="$version-1~$(. /etc/os-release && echo "$ID$VERSION_ID")"
+release=$(. /etc/os-release && echo "$ID$VERSION_ID")
+# The program updates itself only from a package of this kind. The kind names
+# the release, because the FFmpeg of another one has other library versions.
+MARSLIGHT_PACKAGE="deb-$release" cargo build --locked --release --bin marslight
+version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+version="$version-1~$release"
 package="$work/package"
 doc="$package/usr/share/doc/marslight"
+policy=usr/share/polkit-1/actions/com.marslight.client.policy
 DESTDIR="$package" MARSLIGHT_BIN="$target/release/marslight" bash packaging/linux/install.sh /usr
+# install.sh leaves it out, because a copy built by hand does not update itself.
+install -Dm644 "packaging/linux/${policy##*/}" "$package/$policy"
 bash packaging/notices.sh x86_64-unknown-linux-gnu "$doc"
 cat > "$doc/copyright" <<'COPYRIGHT'
 Marslight is free software under the GNU General Public License, version 3 or
@@ -40,7 +46,7 @@ Priority: optional
 Maintainer: Marslight contributors <contributors@marslight.invalid>
 Installed-Size: $(du -sk "$package/usr" | cut -f1)
 Depends: $depends, libvulkan1, libwayland-client0, libfontconfig1
-Recommends: mesa-vulkan-drivers | vulkan-icd, va-driver-all | va-driver, fonts-dejavu-core
+Recommends: mesa-vulkan-drivers | vulkan-icd, va-driver-all | va-driver, fonts-dejavu-core, pkexec
 Description: Sunshine and GameStream desktop streaming client
  Stream up to four desktops at once in one window or separate windows.
  Decodes H.264, HEVC and AV1 with VA-API or NVDEC and falls back to software.
@@ -53,7 +59,19 @@ dpkg-deb --root-owner-group --build "$package" "$work/$file"
 
 # Start the packaged binary against the installed libraries and an empty profile.
 dpkg-deb --extract "$work/$file" "$work/check"
-MARSLIGHT_CONFIG_DIR="$work/profile" "$work/check/usr/bin/marslight" list | grep -Fxq 'No saved hosts.'
+export MARSLIGHT_CONFIG_DIR="$work/profile"
+"$work/check/usr/bin/marslight" list | grep -Fxq 'No saved hosts.'
+# polkit compares this path as text. If it is wrong or missing, updates still
+# ask for a password, but with a prompt that explains nothing.
+program=$(sed -n 's#.*exec\.path">\(.*\)</annotate>#\1#p' "$work/check/$policy")
+[[ -n $program && -x $work/check$program ]] ||
+    { echo "$policy does not name the packaged program" >&2; exit 1; }
+# Only a program that was built for a .deb looks for an update in that folder.
+# Ask the program, because the optimizer does not keep the kind as one readable
+# text in the file.
+answer=$("$work/check$program" install-update "$work/none" 2>&1) || true
+[[ $answer == *'no update information'* ]] ||
+    { echo "The packaged program does not know that it is in a .deb: $answer" >&2; exit 1; }
 mkdir -p "$out"
 install -m644 "$work/$file" "$out/$file"
 (cd "$out" && sha256sum "$file" > "$file.sha256")

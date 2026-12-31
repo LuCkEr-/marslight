@@ -69,13 +69,18 @@ minutes.
 
 ## Install
 
-Releases carry a Windows zip, a Linux AppImage and a `.deb` for Ubuntu 24.04.
-Until the first release is published, [build them yourself](docs/building.md#packages).
+Download Marslight from its [releases](https://github.com/LuCkEr-/marslight/releases)
+or [build the packages yourself](docs/building.md#packages).
 
-- **Windows.** Unpack the zip anywhere and start `marslight.exe`.
+- **Windows.** Run the setup program, which needs no administrator rights. Or
+  unpack the zip anywhere and start `marslight.exe`.
 - **Linux and Steam Deck.** Make the AppImage executable and start it. It
   needs glibc 2.38 or newer. See the
   [Steam Deck steps](packaging/linux/README.md#steam-deck) for Gaming Mode.
+- **Ubuntu 24.04.** Install the `.deb` with `sudo apt install ./marslight_*.deb`.
+
+All of them [update themselves](docs/usage.md#updates), but never during a
+stream. You can turn that off.
 
 ## Quick start
 
@@ -106,7 +111,7 @@ cargo run --locked --release
 ## Documentation
 
 - [Manual](docs/usage.md)
-- [Building and packaging](docs/building.md)
+- [Building and packaging](docs/building.md), [releasing](docs/releasing.md)
 - [Architecture](ARCHITECTURE.md)
 - [Testing](docs/testing.md) and the [latest test record](docs/qa/2026-12-29.md)
 - [Contributing](CONTRIBUTING.md), [security](SECURITY.md) and [changes](CHANGELOG.md)

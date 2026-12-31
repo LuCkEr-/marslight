@@ -548,6 +548,7 @@ impl Library {
             }
         }
         self.notice = None;
+        self.stop_updates();
         self.players.update_input_policy(cx);
         let (library, manager) = (cx.weak_entity(), self.manager.clone());
         let slot = self.players.items.last_mut().expect("just reserved");

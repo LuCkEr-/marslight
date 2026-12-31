@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Explains the password prompt when an installed .deb updates itself with
+     "pkexec /usr/bin/marslight install-update FOLDER". pkexec compares the
+     path and the first argument as text. Anything else that is started as an
+     administrator gets the general prompt, which shows the command. -->
+<policyconfig>
+  <vendor>Marslight</vendor>
+  <vendor_url>https://github.com/LuCkEr-/marslight</vendor_url>
+  <icon_name>com.marslight.client</icon_name>
+  <action id="com.marslight.client.install-update">
+    <description>Install a new version of Marslight</description>
+    <message>Marslight needs the password of an administrator to install its new version</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/marslight</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">install-update</annotate>
+  </action>
+</policyconfig>

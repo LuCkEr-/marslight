@@ -67,7 +67,9 @@ tar -xf "$cache/ffmpeg-6.1.7.tar.xz" -C "$work"
 # matter. Its .pc files name the final /usr prefix.
 sed -i "s#^prefix=.*#prefix=$work/ffmpeg/usr#; s#^\(libdir\|includedir\)=/usr#\1=\${prefix}#" \
     "$work"/ffmpeg/usr/lib/pkgconfig/*.pc
-PKG_CONFIG_PATH="$work/ffmpeg/usr/lib/pkgconfig" cargo build --locked --release --bin marslight
+# The program updates itself only from a package of this kind.
+MARSLIGHT_PACKAGE=appimage PKG_CONFIG_PATH="$work/ffmpeg/usr/lib/pkgconfig" \
+    cargo build --locked --release --bin marslight
 
 app="$work/Marslight.AppDir"
 doc="$app/usr/share/doc/marslight"

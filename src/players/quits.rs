@@ -302,6 +302,7 @@ impl Library {
     /// Until now the library kept earlier failures and old states to itself.
     pub(super) fn keep_open(&mut self, cx: &mut Context<Self>) {
         self.closing = false;
+        self.forget_restart();
         // Other work resets this by itself.
         if !self.players.quits.busy_before {
             self.busy = false;
@@ -313,6 +314,7 @@ impl Library {
     /// Asks everything to end that keeps the window open. Returns whether
     /// nothing does.
     pub(crate) fn close_window(&mut self, cx: &mut Context<Self>) -> bool {
+        self.stop_updates();
         if self.players.is_settled() {
             return true;
         }

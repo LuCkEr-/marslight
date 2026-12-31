@@ -28,5 +28,9 @@ tried with one yet.
   choose so in Preferences or with `--quit-after`.
 - A command line for pairing, listing apps, streaming, waking and quitting.
 - Portable profiles beside the program or the AppImage.
-- A Windows zip, an AppImage for Linux and Steam Deck, and a `.deb` for
-  Ubuntu 24.04.
+- A setup program and a zip for Windows, an AppImage for Linux and Steam Deck,
+  and a `.deb` for Ubuntu 24.04.
+- Signed updates. Marslight looks for a new version once a day, but never during
+  a stream, and installs it when you close it. With the `.deb`, you choose
+  **Install** and enter your password. Preferences → About → New versions changes
+  that, and `marslight update` does the same on the command line.

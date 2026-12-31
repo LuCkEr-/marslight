@@ -70,6 +70,15 @@ timeout 15 "$image" list > mounted.txt
 timeout 15 "$app/AppRun" list > extracted.txt
 grep -Fxq 'No saved hosts.' mounted.txt
 cmp mounted.txt extracted.txt
+# An older version starts the new one like this before it takes its place.
+timeout 15 "$image" --version | grep -Exq 'marslight [0-9]+\.[0-9]+\.[0-9]+'
+# The program has to know its package, or it never updates. Only one from a
+# package asks the server, which does not exist here, and only one from a .deb
+# would accept the second command.
+answer=$(MARSLIGHT_UPDATE_URL=http://127.0.0.1:9 timeout 15 "$image" update --check 2>&1) || true
+answer+=$(timeout 15 "$image" install-update "$qa" 2>&1) || true
+[[ $answer == *'could not reach the download server'*'not installed by a package manager'* ]] ||
+    { echo "The program does not know that it is an AppImage: $answer" >&2; exit 1; }
 # The program is inside the mount, but the folder is beside the AppImage.
 mkdir "$qa/Deck Apps/portable"
 printf '[[hosts]]\nname = "Carried"\naddress = "carried.local"\n' > "$qa/Deck Apps/portable/config.toml"

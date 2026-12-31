@@ -27,6 +27,7 @@ use std::{
 #[allow(dead_code)]
 #[path = "../backend/test_host.rs"]
 mod test_host;
+mod updates;
 use test_host::{TestHost, client_identity};
 
 const APPS: [u32; 3] = [41, 42, 43];
@@ -194,7 +195,6 @@ impl TestWindow {
         }
     }
 
-    #[cfg(video_player)]
     async fn pause(&mut self, time: Duration) {
         self.cx.background_executor().timer(time).await;
         self.frames().await;
@@ -207,6 +207,11 @@ impl TestWindow {
             self.frames().await;
         }
         self.frames().await;
+    }
+
+    async fn must_close(&mut self) {
+        self.done.set(true);
+        self.until("Marslight has closed itself", |_| false).await;
     }
 
     fn key_down(&mut self, key: &str) {
@@ -395,7 +400,7 @@ mod streams {
     }
 
     /// The launch stays unanswered, so the stream does not end by itself.
-    async fn stream(window: &mut TestWindow, app: u32) {
+    pub(super) async fn stream(window: &mut TestWindow, app: u32) {
         window.tab_to(("reveal-app", app)).await;
         window.press("enter").await;
         window
@@ -404,7 +409,7 @@ mod streams {
     }
 
     /// Leaves the only stream.
-    async fn disconnect(window: &mut TestWindow) {
+    pub(super) async fn disconnect(window: &mut TestWindow) {
         window.press("ctrl-alt-shift-q").await;
         window
             .until("the library is back", |library| {
@@ -1190,7 +1195,7 @@ mod streams {
     }
 
     /// Leaves a stream before the computer has answered the launch.
-    async fn leave(window: &mut TestWindow, exit: bool) {
+    pub(super) async fn leave(window: &mut TestWindow, exit: bool) {
         window.update(|library, _, _| {
             library.settings.quit_host_app = true;
             library.settings.exit_after_stream = exit;
@@ -1206,11 +1211,6 @@ mod streams {
         library
             .leaving()
             .is_some_and(|leaving| leaving.contains(text))
-    }
-
-    async fn must_close(window: &mut TestWindow) {
-        window.done.set(true);
-        window.until("Marslight has closed itself", |_| false).await;
     }
 
     #[test]
@@ -1267,7 +1267,7 @@ mod streams {
                 })
                 .await;
             window.computers[0].hold(None);
-            must_close(window).await;
+            window.must_close().await;
         });
         assert_eq!(computers[0].state.running.load(Ordering::Relaxed), 0);
     }
@@ -1385,7 +1385,7 @@ mod streams {
                 window.frames().await;
             }
             assert!(window.update(|library, _, _| says(library, "closes in a moment")));
-            must_close(window).await;
+            window.must_close().await;
         });
         // The computer still owes the answer to the launch.
         assert!(closed.get().unwrap().elapsed() < Duration::from_secs(10));

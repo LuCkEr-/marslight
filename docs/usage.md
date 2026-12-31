@@ -1,6 +1,7 @@
 # Marslight manual
 
 - [Install](#install)
+- [Updates](#updates)
 - [Connect to a computer](#connect-to-a-computer)
 - [Play up to four streams](#play-up-to-four-streams)
 - [Hear several streams](#hear-several-streams)
@@ -16,11 +17,17 @@
 
 ## Install
 
-**Windows.** Unpack the zip to a folder of your choice and start
-`marslight.exe`. There is nothing else to install. The program is not signed
-with a paid certificate, so Windows SmartScreen can stop the first start with
-"Windows protected your PC". If you trust the download, choose **More info**
-and **Run anyway**.
+**Windows.** Run `marslight-…-setup.exe`. It installs Marslight for your user,
+without administrator rights, and adds it to the Start menu. To remove it, use
+**Installed apps** in the Windows settings. Your computers and preferences stay
+in `%APPDATA%\marslight`.
+
+To carry Marslight on a USB drive or keep it apart, unpack the zip to a folder
+of your choice instead and start `marslight.exe`.
+
+Neither is signed with a paid certificate, so Windows SmartScreen can stop the
+first start with "Windows protected your PC". If you trust the download, choose
+**More info** and **Run anyway**.
 
 **Linux.** The AppImage needs x86-64, glibc 2.38 or newer (Ubuntu 24.04,
 Fedora 39, Debian 13 and later) and a Vulkan driver. `ldd --version` prints
@@ -42,6 +49,37 @@ this in the folder with the file.
 ```sh
 gh attestation verify Marslight.AppImage --repo LuCkEr-/marslight
 ```
+
+## Updates
+
+Marslight looks for a new version once a day and gets it by itself. It never
+does any of this while a stream is open.
+
+| Package | What happens to a new version |
+|---|---|
+| Windows, setup program or zip | It is installed when you close Marslight. **Restart to update** does that at once. |
+| AppImage | It takes the place of the old file and opens the next time you start Marslight. |
+| `.deb` | It is downloaded. **Install** then asks for your password. |
+
+**Preferences → About → New versions** changes that. *Only tell me* waits until
+you select **Update**, and *Off* looks only when you select **Check now**.
+
+The same on the command line, whatever you chose there:
+
+```sh
+marslight update --check   # only say whether there is a newer version
+marslight update
+```
+
+The project signs every update, and Marslight refuses one without a valid
+signature. To look for it, Marslight asks github.com, which learns your IP
+address and the version you have, and nothing else.
+
+If an update fails, the version you have stays and Marslight says so. You can
+always install a newer version over it by hand, without losing anything.
+Marslight also has to be allowed to change its own folder, so a copy in a
+protected one only tells you about new versions. One that you built with `cargo`
+does not look for them.
 
 ## Connect to a computer
 
@@ -392,12 +430,16 @@ if you use the first or second one. Otherwise they are in
 `$XDG_CACHE_HOME/marslight/library` or `~/.cache/marslight/library` on Linux.
 Marslight loads them again if you delete them.
 
+A new version of Marslight waits in `cache/update` in that directory or in
+`marslight/update` beside `library` until it is installed. On Windows,
+`setup.log` in there tells how the last installation went.
+
 **Log.** `logs/marslight.log` and `logs/marslight.old.log` in the same
 directory hold the settings, decoder and messages of each stream, the reason
-it ended and problems with drawing the window, up to 1 MiB each.
-**Preferences → Session → Open log folder** opens them. They contain no keys,
-PINs or certificates, but they can name your computers and folders, so read
-them before you attach them to a bug report.
+it ended, problems with drawing the window and how updates went, up to 1 MiB
+each. **Preferences → Session → Open log folder** opens them. They contain no
+keys, PINs or certificates, but they can name your computers and folders, so
+read them before you attach them to a bug report.
 **Preferences → About → Copy diagnostics** never names a computer.
 
 If a stream cannot start, the message names the ports that a firewall may
@@ -418,6 +460,15 @@ marslight apps studio.local --csv
 marslight stream studio.local Desktop --1080 --fps 120 --codec hevc
 marslight wake studio.local
 marslight quit studio.local
+```
+
+Of the packages, only the `.deb` makes `marslight` known to the shell. With the
+others, type the path of the program instead: `./Marslight.AppImage`,
+`.\marslight.exe` in the folder of the zip, or this in PowerShell after the
+Windows setup program:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Marslight\marslight.exe" list
 ```
 
 - `pair` takes the four digits you then enter in Sunshine. The window is
@@ -441,6 +492,7 @@ marslight quit studio.local
   client there.
 - `test-ports` needs a compatible connectivity test server and fails if a port
   is blocked.
+- `update` installs the newest version, see [Updates](#updates).
 
 `marslight --help` lists every option. The exit code is 0 on success, 1 when
 a command fails and 2 when it was not understood.
@@ -450,8 +502,10 @@ a command fails and 2 when it was not understood.
 | Variable | Effect |
 |---|---|
 | `MARSLIGHT_CONFIG_DIR` | Profile directory. |
+| `MARSLIGHT_NO_DISCOVERY` | With any value, Marslight does not search the network for computers. Add them by address. |
 | `MARSLIGHT_VAAPI_DEVICE` | Linux VA-API render node, for example `/dev/dri/renderD128`. |
 | `MARSLIGHT_WASAPI_ENDPOINT` | Windows playback device ID. |
+| `MARSLIGHT_UPDATE_URL` | Another address for updates, laid out like the releases on GitHub. They still need the signature of the project. |
 
 ## Known limits
 

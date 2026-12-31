@@ -52,7 +52,8 @@ Every arrow into a stream is a bounded queue, and every arrow back to the UI
 thread is either a bounded queue or a single slot that holds the latest
 value. HTTP requests and teardown run on GPUI's background executor. A launch
 request can take two minutes, and pairing waits for someone to type a PIN, so
-each has a thread of its own and the user can leave before the answer.
+each has a thread of its own and the user can leave before the answer. The
+same goes for everything that an update of Marslight waits for.
 Such a thread can still ask the GPU what it decodes when Marslight ends. Under
 Linux the exit handlers of NVIDIA's driver would crash beside it, so `main`
 leaves without running any once everything is written. Windows ends all other
@@ -80,6 +81,8 @@ happens instead depends on what the thread does for the stream:
 | `marslight-raw-mouse` | The capture ends with a message and releases the buttons. |
 | Threads that open a sound device | The attempt counts as failed and is repeated. |
 | `marslight-awake`, one per stream under Linux | The display may go dark. The stream goes on. |
+| `marslight-host`, when it works on an update | Nothing of that kind starts by itself until the next start. If someone had asked for it, the interface says so. |
+| `marslight-update`, which receives a download | The file is incomplete, so its check fails and the download counts as failed. |
 | `marslight-log` | Only the log ends. |
 
 A panic in a common-c callback is caught there, because it must not unwind
@@ -275,16 +278,20 @@ in the same folder:
 |---|---|
 | `main.rs` | Arguments and the main window |
 | `library.rs` | `Library`, the main window: its state and the frame around its pages |
-| `library/sidebar.rs`, `notice.rs` | The list of computers, the message above a page |
+| `library/sidebar.rs`, `notice.rs` | The list of computers, the messages above a page |
 | `library/host_page.rs`, `apps.rs`, `covers.rs`, `latency.rs` | The page of one computer, its apps, their cached covers, how fast it answers |
 | `library/setup.rs`, `actions.rs` | Adding a computer and pairing, the actions that ask first: quit, unpair and forget |
 | `library/hosts.rs`, `host_watch.rs` | Finding, checking and waking computers, when to ask again and which answers count |
 | `library/launch.rs`, `monitors.rs` | Opening a stream, all monitors of one PC at once |
 | `library/navigation.rs` | Moving through the pages with arrow keys and a controller |
 | `library/startup.rs`, `window_placement.rs` | Recovery from an unreadable profile, place of the window |
+| `library/updates.rs` | When to look for a new version of Marslight and who does the work |
+| `library/updates/flow.rs`, `words.rs`, `bar.rs` | What may follow what, how the interface says it, the bar above the pages |
 | `library/preferences.rs` | The preferences around their tabs |
 | `library/preferences/display.rs`, `sound.rs`, `controls.rs`, `session.rs`, `about.rs` | One tab each |
+| `library/preferences/updates.rs` | The section about new versions on the last tab |
 | `library/preferences/switches.rs`, `menus.rs`, `options.rs`, `custom.rs`, `rows.rs` | What the tabs are made of: switches, menus and their choices, typed values, rows |
+| `library/window_tests/updates.rs` | Tests of the updates in a real window |
 | `player.rs` | `Player`, the view of one stream |
 | `player/picture.rs`, `toolbar.rs`, `notices.rs` | The picture and what lies over it, the controls above it, which messages it shows for how long |
 | `player/events.rs`, `input.rs`, `typing.rs` | Stream lifecycle, input on its way to the host, typing the clipboard there |
@@ -306,6 +313,7 @@ The library crate, which knows nothing about the interface:
 | `cli.rs` | Command line |
 | `logging.rs`, `logging/toolkit.rs` | The log file and its writer thread, what GPUI and its renderer report |
 | `config.rs`, `discovery.rs`, `route.rs` | Saved hosts and settings, mDNS and direct probing, the adapter that leads to a host |
+| `update.rs`, `update/` | New versions of Marslight: finding, checking and installing them, for each kind of package |
 | `backend/` | HTTP and TLS, pairing, apps and their cache, launch parameters, Wake-on-LAN |
 | `protocol.rs`, `streaming.rs` | Stream settings, their limits and the automatic bitrate, codec negotiation |
 | `input.rs`, `keymap.rs` | Input events and local shortcuts, physical keys and their codes |
@@ -417,6 +425,25 @@ host can revoke access, so the interface does not claim to.
 
 **Hosts are identified by UUID.** Addresses change and one host can have
 several. Until a host reports its UUID, the address and port stand in for it.
+
+**Updates never get in the way.** Marslight looks for a new version once a day,
+but not in the first ten seconds after the start. `library/updates.rs` begins
+nothing while a stream is open or opening or while the window closes, and a
+stream that opens ends a download, which starts again later. Only one job runs
+at a time. `flow.rs` decides what follows it and knows neither the window nor
+the network, so tables can test it. A failure of something that nobody asked for
+goes to the log only, and the next try waits for the next check.
+
+The program files are never replaced under a program that needs them. Windows
+runs the setup at the very end of `main`, once the window has closed. Under
+Linux a running program keeps its old file, so the AppImage is replaced at once,
+and a restart is an `exec`. The Debian package belongs to the system, so it asks
+for a password and waits for a click.
+
+A download counts only with a signature by a key that is compiled in. Neither
+GitHub nor the update folder is trusted, so whoever uses the package checks it
+again right before. [docs/releasing.md](docs/releasing.md) describes the other
+side.
 
 **Preview on the same computer is silent and read-only.** Forwarding input or
 sound to the captured desktop would feed back into the stream.

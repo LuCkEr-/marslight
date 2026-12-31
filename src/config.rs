@@ -238,10 +238,33 @@ impl StreamSettings {
     }
 }
 
+/// How much Marslight does about a new version of itself without being asked.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Updates {
+    /// Download it, and install it if that needs no password.
+    #[default]
+    Automatic,
+    /// Look for it and offer it.
+    Notify,
+    /// Not even look.
+    Off,
+}
+
+/// A later version may know more choices. Losing one of them must not cost
+/// someone who goes back to this version the whole profile.
+fn updates<'de, D: serde::Deserializer<'de>>(profile: D) -> Result<Updates, D::Error> {
+    Ok(toml::Value::deserialize(profile)?
+        .try_into()
+        .unwrap_or_default())
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AppConfig {
     #[serde(default)]
     pub last_host: Option<String>,
+    #[serde(default, deserialize_with = "updates")]
+    pub updates: Updates,
     /// Known hosts are retained between runs so users do not need to re-enter
     /// addresses or pair certificates every time the application starts.
     #[serde(default)]
@@ -295,7 +318,7 @@ impl Portable {
 /// The AppImage that `program` runs from. The program itself is then in a
 /// read-only mount with a new name each time. Programs started by another
 /// AppImage inherit its variables, so they only count for what is inside.
-fn appimage(program: &Path) -> Option<PathBuf> {
+pub(crate) fn appimage(program: &Path) -> Option<PathBuf> {
     let mount = fs::canonicalize(env::var_os("APPDIR")?).ok()?;
     let image = PathBuf::from(env::var_os("APPIMAGE")?);
     program.starts_with(mount).then_some(image)
@@ -303,7 +326,7 @@ fn appimage(program: &Path) -> Option<PathBuf> {
 
 /// Permissions do not tell whether a file can be made, so try it. A full or
 /// failing drive is not a refusal: it must not send the pairings elsewhere.
-fn refuses_files(directory: &Path) -> bool {
+pub(crate) fn refuses_files(directory: &Path) -> bool {
     let probe = directory.join(format!("{:016x}.tmp", rand::random::<u64>()));
     match fs::File::create_new(&probe) {
         Ok(file) => {
@@ -360,19 +383,32 @@ impl AppConfig {
         root.map(|path| path.join("marslight").join("config.toml"))
     }
 
+    /// Where app lists and covers are kept.
+    pub(crate) fn cache_directory() -> Option<PathBuf> {
+        match Self::chosen_directory() {
+            Some(directory) => Some(directory.join("cache")),
+            None => Self::local_directory("library"),
+        }
+    }
+
+    /// Where a new version of Marslight waits until it is installed.
+    pub(crate) fn update_directory() -> Option<PathBuf> {
+        match Self::chosen_directory() {
+            Some(directory) => Some(directory.join("cache").join("update")),
+            None => Self::local_directory("update"),
+        }
+    }
+
     /// Where data that can be fetched again belongs. Unlike the profile it is
     /// neither roamed nor backed up.
-    pub(crate) fn cache_directory() -> Option<PathBuf> {
-        if let Some(directory) = Self::chosen_directory() {
-            return Some(directory.join("cache"));
-        }
+    fn local_directory(name: &str) -> Option<PathBuf> {
         #[cfg(windows)]
         let root = env::var_os("LOCALAPPDATA").map(PathBuf::from);
         #[cfg(not(windows))]
         let root = env::var_os("XDG_CACHE_HOME")
             .map(PathBuf::from)
             .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")));
-        root.map(|path| path.join("marslight").join("library"))
+        root.map(|path| path.join("marslight").join(name))
     }
 
     /// Insert a host or replace the matching existing record.
@@ -576,6 +612,9 @@ impl AppConfig {
         }
         if before.last_host != after.last_host {
             self.last_host.clone_from(&after.last_host);
+        }
+        if before.updates != after.updates {
+            self.updates = after.updates;
         }
         self.stream.adopt_changes(&before.stream, &after.stream);
     }
@@ -812,6 +851,43 @@ mod tests {
         assert_eq!((saved.stream.width, saved.stream.fps), (3840, 144));
         let expected = default_bitrate_mbps_for_profile(3840, 2160, 144, false);
         assert_eq!(saved.stream.bitrate_mbps, expected);
+    }
+
+    #[test]
+    fn the_choice_about_updates_is_kept_and_an_unknown_one_costs_nothing_else() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("config.toml");
+        for (written, expected) in [
+            ("", Updates::Automatic),
+            ("updates = \"automatic\"", Updates::Automatic),
+            ("updates = \"notify\"", Updates::Notify),
+            ("updates = \"off\"", Updates::Off),
+            ("updates = \"weekly\"", Updates::Automatic),
+            ("updates = \"Off\"", Updates::Automatic),
+            ("updates = 3", Updates::Automatic),
+            ("updates = { every = \"week\" }", Updates::Automatic),
+        ] {
+            let host = "[[hosts]]\nname = 'Tower'\naddress = 'tower.local'\n";
+            fs::write(&path, format!("{written}\n{host}")).unwrap();
+            let config = AppConfig::load(&path).unwrap();
+            assert_eq!(config.updates, expected, "{written}");
+            assert_eq!(config.hosts.len(), 1, "{written}");
+            config.save(&path).unwrap();
+            assert_eq!(AppConfig::load(&path).unwrap(), config, "{written}");
+        }
+
+        // Another window that changes something else does not turn them on.
+        let shared = AppConfig::default();
+        let off = AppConfig {
+            updates: Updates::Off,
+            ..shared.clone()
+        };
+        let mut faster = shared.clone();
+        faster.stream.fps = 144;
+        let mut saved = shared.clone();
+        saved.merge_changes(&shared, &off);
+        saved.merge_changes(&shared, &faster);
+        assert_eq!((saved.updates, saved.stream.fps), (Updates::Off, 144));
     }
 
     #[test]

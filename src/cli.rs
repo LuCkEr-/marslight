@@ -42,6 +42,14 @@ pub enum CliCommand {
         reference_port: u16,
         port_flags: u32,
     },
+    Update {
+        only_check: bool,
+    },
+    /// Not in the help. Marslight starts itself with it as root to install a
+    /// package, see `update/deb.rs`.
+    InstallUpdate {
+        folder: PathBuf,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -149,6 +157,29 @@ where
                 server,
                 reference_port,
                 port_flags,
+            }
+        }
+        "update" => {
+            let only_check = match args.next() {
+                None => false,
+                Some(option) if option == "--check" => true,
+                Some(option) => {
+                    return Err(CliParseError(format!(
+                        "update received unexpected argument '{}'",
+                        option.display()
+                    )));
+                }
+            };
+            reject_extra_args(&mut args, "update")?;
+            CliCommand::Update { only_check }
+        }
+        "install-update" => {
+            let folder = args
+                .next()
+                .ok_or_else(|| CliParseError("install-update requires a folder".into()))?;
+            reject_extra_args(&mut args, "install-update")?;
+            CliCommand::InstallUpdate {
+                folder: folder.into(),
             }
         }
         other => {
@@ -301,6 +332,8 @@ pub fn run(command: CliCommand) -> Result<Option<StreamTarget>, String> {
             reference_port,
             port_flags,
         } => test_ports(&server, reference_port, port_flags)?,
+        CliCommand::Update { only_check } => crate::update::run(only_check)?,
+        CliCommand::InstallUpdate { folder } => crate::update::install_update(&folder)?,
     }
     Ok(None)
 }
@@ -795,6 +828,8 @@ Usage
   marslight wake HOST       Wake a sleeping computer
   marslight test-ports SERVER REFERENCE_PORT [FLAGS]
                             Test whether a firewall blocks the ports
+  marslight update          Install the newest version of Marslight
+  marslight update --check  Only say whether there is a newer version
   marslight --version       Print the client version
 
 HOST is the name, address or unique ID of a saved computer, or the address of
@@ -1111,7 +1146,7 @@ mod tests {
     #[test]
     fn every_command_explains_itself() {
         for command in [
-            "list", "apps", "stream", "pair", "quit", "unpair", "wake", "help",
+            "list", "apps", "stream", "pair", "quit", "unpair", "wake", "update", "help",
         ] {
             for help in ["--help", "-h"] {
                 assert_eq!(
@@ -1124,6 +1159,34 @@ mod tests {
             parse(&["marslight", "stream", "pc", "Steam", "--4k", "--help"]).unwrap(),
             Some(CliCommand::Help)
         );
+    }
+
+    #[test]
+    fn update_takes_one_option_and_its_root_command_one_folder() {
+        for (options, only_check) in [(&["update"][..], false), (&["update", "--check"], true)] {
+            let command = parse(&[&["marslight"], options].concat()).unwrap();
+            assert_eq!(command, Some(CliCommand::Update { only_check }));
+        }
+        assert_eq!(
+            parse(&["marslight", "install-update", "/home/me/a b"]).unwrap(),
+            Some(CliCommand::InstallUpdate {
+                folder: "/home/me/a b".into()
+            })
+        );
+        for wrong in [
+            &["update", "--force"][..],
+            &["update", "0.2.0"],
+            &["update", "--check", "--check"],
+            &["install-update"],
+            &["install-update", "/a", "/b"],
+        ] {
+            assert!(
+                parse(&[&["marslight"], wrong].concat()).is_err(),
+                "{wrong:?}"
+            );
+        }
+        // Nobody should find it and wonder.
+        assert!(!help().contains("install-update"));
     }
 
     #[test]

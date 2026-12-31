@@ -269,6 +269,32 @@ fn a_command_explains_itself_before_it_looks_for_a_computer() {
     }
 }
 
+#[test]
+fn a_copy_that_nobody_packaged_does_not_update_itself() {
+    if option_env!("MARSLIGHT_PACKAGE").is_some() {
+        return;
+    }
+    let profile = tempdir().unwrap();
+    for (args, reason) in [
+        (&["update"][..], "releases"),
+        (&["update", "--check"], "releases"),
+        (&["install-update", "/tmp"], "package manager"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_marslight"))
+            .env("MARSLIGHT_CONFIG_DIR", profile.path())
+            // Nothing listens there, so an attempt would show in the message.
+            .env("MARSLIGHT_UPDATE_URL", "http://127.0.0.1:9")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.starts_with("marslight: "), "{error}");
+        assert!(error.contains(reason), "{error}");
+    }
+    assert_eq!(std::fs::read_dir(profile.path()).unwrap().count(), 0);
+}
+
 fn start_request(profile: &Path, command: &str, value: &str) -> (Child, TcpStream) {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     server.set_nonblocking(true).unwrap();

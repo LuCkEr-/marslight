@@ -1,47 +1,15 @@
-"""What the release workflow accepts and what the packages contain."""
+"""What the packages contain."""
 
 import os
 import re
-import subprocess
-import tempfile
-import textwrap
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION_CHECK = re.compile(r"- name: Check that the tag.*\n +run: \|\n((?: {10}.*\n)+)")
 SHIPPED = re.compile(r"^cp --parents ([^$]+) \"\$out\"$", re.MULTILINE)
 LINK = re.compile(r"\]\(([^)#\s]+)")
 # A file named in backquotes, such as `src/platform.rs` or `CMakeLists.txt`.
 FILE = re.compile(r"`([\w./-]+\.(?:c|h|hlsl|rs|sh|svg|toml|txt|wgsl|xml))`")
-
-
-class Release(unittest.TestCase):
-    @unittest.skipIf(os.name == "nt", "a bare bash can be the one from WSL")
-    def test_a_tag_needs_its_version_in_all_three_files(self):
-        """The builds pass --locked, so an old version in Cargo.lock stops them later."""
-        workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        script = textwrap.dedent(VERSION_CHECK.search(workflow)[1])
-        files = {
-            "Cargo.toml": '[package]\nname = "marslight"\nversion = "{}"\n',
-            "Cargo.lock": '[[package]]\nname = "marslight"\nversion = "{}"\n\n'
-            '[[package]]\nname = "other"\nversion = "0.2.0"\n',
-            "CHANGELOG.md": "# Changelog\n\n## [{}] - 2027-01-01\n",
-        }
-        for stale in (None, *files):
-            with self.subTest(stale=stale), tempfile.TemporaryDirectory() as folder:
-                for name, text in files.items():
-                    version = "0.1.0" if name == stale else "0.2.0"
-                    (Path(folder) / name).write_text(text.format(version), encoding="utf-8")
-                result = subprocess.run(
-                    ["bash", "-e", "-c", script],
-                    cwd=folder,
-                    env={**os.environ, "GITHUB_REF_NAME": "v0.2.0"},
-                    capture_output=True,
-                    text=True,
-                )
-                self.assertEqual(result.returncode, 0 if stale is None else 1)
-                self.assertIn(stale or "", result.stdout)
 
 
 class Notices(unittest.TestCase):

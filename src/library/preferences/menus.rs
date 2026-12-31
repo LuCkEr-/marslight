@@ -8,14 +8,17 @@ use super::{
 };
 use crate::library::Library;
 use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, Focusable, Subscription, Window, div,
-    prelude::*, px,
+    AnyElement, App, Context, Entity, FocusHandle, Focusable, SharedString, Subscription, Window,
+    div, prelude::*, px,
 };
 use gpui_kit::{
     IndexPath,
     dropdown::{Dropdown, DropdownEvent, DropdownState},
 };
-use marslight::protocol::{AudioConfiguration, SoundMix, StreamSettings, VideoCodec};
+use marslight::{
+    config::Updates,
+    protocol::{AudioConfiguration, SoundMix, StreamSettings, VideoCodec},
+};
 
 /// A dropdown that follows a setting. The Kit widget keeps its own items and
 /// highlighted row, both of which can drift from the setting they stand for.
@@ -75,7 +78,8 @@ pub(super) struct Menus {
     pub(super) codec: Menu<VideoCodec>,
     pub(super) audio: Menu<AudioConfiguration>,
     pub(super) sound_mix: Menu<SoundMix>,
-    _events: [Subscription; 7],
+    pub(super) updates: Menu<Updates>,
+    _events: [Subscription; 8],
 }
 
 impl Menus {
@@ -87,6 +91,7 @@ impl Menus {
         let codec = Menu::new(window, cx);
         let audio = Menu::new(window, cx);
         let sound_mix = Menu::new(window, cx);
+        let updates = Menu::new(window, cx);
         let _events = [
             on_pick(
                 &resolution,
@@ -143,6 +148,15 @@ impl Menus {
                 window,
                 cx,
             ),
+            // The only one that has nothing to do with streams.
+            cx.subscribe(
+                &updates.state,
+                |library, _, event: &DropdownEvent<Vec<Choice<Updates>>>, cx| {
+                    if let DropdownEvent::Confirm(Some(Pick::Value(choice))) = event {
+                        library.choose_updates(*choice, cx);
+                    }
+                },
+            ),
         ];
         Self {
             resolution,
@@ -152,6 +166,7 @@ impl Menus {
             codec,
             audio,
             sound_mix,
+            updates,
             _events,
         }
     }
@@ -159,6 +174,7 @@ impl Menus {
     pub(super) fn sync(
         &mut self,
         settings: &StreamSettings,
+        updates: Updates,
         display: Display,
         window: &mut Window,
         cx: &mut App,
@@ -179,6 +195,7 @@ impl Menus {
             .sync(options::audio_formats(), &settings.audio, window, cx);
         self.sound_mix
             .sync(options::sound_mixes(), &settings.sound_mix, window, cx);
+        self.updates.sync(options::updates(), &updates, window, cx);
     }
 
     pub(super) fn focus(&self, field: CustomField, window: &mut Window) {
@@ -226,7 +243,7 @@ impl Library {
     pub(super) fn choice<T: Clone + PartialEq + 'static>(
         &self,
         label: &'static str,
-        hint: &'static str,
+        hint: impl Into<SharedString>,
         menu: &Menu<T>,
         enabled: bool,
     ) -> AnyElement {

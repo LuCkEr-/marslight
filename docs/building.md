@@ -101,8 +101,10 @@ cargo install --locked --features cli cargo-about@0.9.3
 Each script builds the release binary, starts the packaged program with an
 empty profile and only then writes the package and its checksum.
 
-**Windows zip**, in PowerShell 7.4 or newer. It links the C runtime
-statically, so the program runs without the Visual C++ redistributable. The
+**Windows setup program and zip**, in PowerShell 7.4 or newer. They link the C
+runtime statically, so the program runs without the Visual C++ redistributable.
+The setup program needs [Inno Setup](https://jrsoftware.org/isdl.php) 6.7 or
+newer, in its usual folder, on `PATH` or named by the variable `ISCC`. The
 result is in `target/windows-release`.
 
 ```powershell
@@ -129,13 +131,13 @@ bash packaging/linux/deb.sh
 Both Linux packages end up in `target/linux-release`. To install without a
 package, see [System installation](../packaging/linux/README.md#system-installation).
 
-**Releases.** Set the version in `Cargo.toml` and run `cargo update --workspace`,
-which writes it to `Cargo.lock` and leaves the dependencies alone. Move the
-entries in [CHANGELOG.md](../CHANGELOG.md) under that version, commit the three
-files and push a tag such as `v0.2.0`. The release workflow runs all checks,
-builds the packages, signs where they come from and prepares a draft release to
-review and publish. The [manual](usage.md#install) says how to verify a
-download. A private repository gets no signature.
+The scripts tell the program which package it is in, through
+`MARSLIGHT_PACKAGE`. So a package that you build yourself
+[updates itself](usage.md#updates) to the next published version too, and a
+program from `cargo build` does not.
+
+[Releasing Marslight](releasing.md) describes versions, the signature of updates
+and how the packages reach GitHub.
 
 ## Vendored code
 

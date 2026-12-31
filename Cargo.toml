@@ -66,6 +66,8 @@ rcgen = "0.13"
 rand = "0.8"
 rsa = { version = "0.9", features = ["sha2"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+# Checks the signature of updates. rustls brings it along anyway.
+ring = "0.17"
 roxmltree = "0.20"
 # Paired hosts use a custom certificate verifier. Keep this on the version
 # reqwest was built with, because reqwest downcasts the configuration.

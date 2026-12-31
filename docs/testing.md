@@ -1,6 +1,7 @@
 # Testing Marslight
 
 - [Automatic checks](#automatic-checks)
+- [Updates](#updates)
 - [Device checks](#device-checks)
 - [Live test against Sunshine](#live-test-against-sunshine)
 - [Linux interface](#linux-interface)
@@ -30,6 +31,9 @@ cargo test --locked -p gilrs -p gilrs-core --lib
 python3 -B -m unittest discover -s tests -p 'test_*.py'
 ```
 
+The Python tests need Python 3.12 and OpenSSL 3. Those of the steps in the
+workflows run only on Linux.
+
 On Linux, also run the scripts that need no display:
 
 ```sh
@@ -51,6 +55,93 @@ On Windows, in PowerShell 7.4 or newer:
 
 When you filter tests by name, check the reported count. A missing build
 feature leaves the filter without a match, and Cargo still reports success.
+
+## Updates
+
+These build the real packages in two versions and let the older one update
+itself. CI runs both. The versions exist only in a copy of the sources in
+`target/update-test`. A throwaway key signs them, and
+[tests/update_server.py](../tests/update_server.py) stands in for GitHub on
+this computer. The packages are built without the slow optimizations. The first
+run takes several minutes, later ones about three on a fast computer.
+
+```sh
+bash tests/update-linux.sh           # Ubuntu 24.04
+```
+
+```powershell
+./tests/update-windows.ps1           # PowerShell 7.4 or newer
+```
+
+Both check that the old version stays and says why when a signature, a download
+or a package is wrong, that a good update keeps its place, and that the window
+offers it, restarts and tells the news.
+
+**Linux** needs the [build packages](building.md#packages) for both kinds of
+package and these. It needs no root, but unprivileged user namespaces and FUSE.
+
+```sh
+sudo apt-get install -y curl dpkg-dev fuse3 imagemagick iproute2 openbox python3 rsync \
+  squashfs-tools tesseract-ocr tesseract-ocr-eng x11-utils xdotool xvfb xz-utils
+```
+
+Ubuntu 24.04 lets only the programs it knows use such namespaces. This lifts
+the restriction until the next restart:
+
+```sh
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
+
+It runs these parts, or only the ones that you name, such as
+`bash tests/update-linux.sh appimage window`:
+
+| Part | What it does |
+|---|---|
+| `build` | Builds the packages. The other parts use the last ones. |
+| `appimage` | Updates the AppImage on the command line, as you, also where it has to unpack itself because FUSE is missing. |
+| `window` | Updates the AppImage from its window, on a private display without a network. In between, the file is moved away. |
+| `deb` | Updates the `.deb` with the real `apt-get` and `dpkg` in a private copy of the system folders, also when Marslight is interrupted or killed meanwhile. It also calls the command that runs as root with folders that someone has prepared. A stand-in for `pkexec` gives the answers. |
+| `system` | Never runs by itself. Installs the `.deb` on this very computer with `sudo`, lets the real `pkexec` update it and removes it again. Use it only on a disposable machine. |
+
+If the window does not show what it should, a picture of the private display is
+in `target/update-test/failed.png`.
+
+**Windows** needs the tools for the [packages](building.md#packages) and
+Python 3.12. The windows are on a desktop that is not on the screen and do not
+look for computers on the network. The script installs Marslight for your user
+and removes it again, so it stops if Marslight is installed already.
+
+With the packages of the last run, this repeats the test without building.
+[tests/private-desktop.ps1](../tests/private-desktop.ps1) runs any script on
+such a desktop.
+
+```powershell
+./tests/private-desktop.ps1 ./tests/update-windows.ps1 target/update-test/packages
+```
+
+[tests/windows-setup.ps1](../tests/windows-setup.ps1) tries what can go wrong
+with the setup program: a locked file, a damaged setup, Marslight that stays
+open, a second update or the uninstaller at the same time, and files that are
+not from Marslight. CI runs it with the same packages. It takes a good minute
+and also stops if Marslight is installed.
+
+```powershell
+$old, $new = 'old', 'new' | ForEach-Object { Get-Item "target/update-test/packages/$_/*-setup.exe" }
+./tests/private-desktop.ps1 ./tests/windows-setup.ps1 $old $new
+```
+
+To try an update by hand, start the server with the packages of the new version
+and point the old one at the port that it prints. Its description lists the
+ways in which it can misbehave.
+
+```sh
+python3 tests/update_server.py target/update-test/packages/new
+MARSLIGHT_UPDATE_URL=http://127.0.0.1:PORT MARSLIGHT_CONFIG_DIR=/tmp/profile \
+  target/update-test/packages/old/Marslight.AppImage
+```
+
+After `tests/update-windows.ps1`, the folder to serve is
+`target/update-test/packages/served`.
 
 ## Device checks
 

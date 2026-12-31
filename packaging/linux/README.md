@@ -12,9 +12,8 @@
    For a docked 4K display, choose **3840 × 2160** in the shortcut's game
    resolution settings. The stream resolution is set separately in Marslight.
 
-To upgrade, replace the file at the same path. Pairings and preferences live
-in `~/.config/marslight` unless you create a `portable` folder beside the
-AppImage or choose
+Pairings and preferences live in `~/.config/marslight` unless you create a
+`portable` folder beside the AppImage or choose
 [another profile](../../docs/usage.md#settings-pairings-and-the-log).
 
 The AppImage needs x86-64 and glibc 2.38 or newer. It brings its own FFmpeg
@@ -26,6 +25,21 @@ For several displays of one computer, see [Stream multiple monitors](../MONITORS
 
 Under WSL, copy the AppImage into your Linux home directory first. Starting
 it from a Windows drive under `/mnt/c` can leave a blank window.
+
+## Updates
+
+The AppImage and the `.deb` update themselves from the releases of the project.
+
+- **AppImage.** The new file takes the place of the old one, so shortcuts in
+  Steam stay valid. The folder has to be writable for you. To update by hand,
+  replace the file at the same path.
+- **`.deb`.** The installation asks for the password of an administrator. That
+  needs `pkexec`, which `apt` installs together with Marslight unless
+  recommended packages are turned off. The text of the prompt comes from
+  [com.marslight.client.policy](com.marslight.client.policy).
+
+A program that you built with `cargo` does not update itself, wherever it is
+installed.
 
 ## System installation
 
@@ -55,7 +69,8 @@ sudo bash packaging/linux/install.sh --uninstall /usr/local
 ## Build the packages
 
 [Building Marslight](../../docs/building.md#packages) covers the AppImage and
-the `.deb`. To run the
+the `.deb`. Packages that you build with these scripts update themselves to
+published versions too. To run the
 [interface test](../../docs/testing.md#linux-interface) against the AppImage
 on a virtual 4K display:
 

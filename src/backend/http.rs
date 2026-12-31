@@ -114,7 +114,7 @@ fn connection_failure(cause: &(dyn StdError + 'static)) -> Option<HttpError> {
 
 /// Follow the cause chain. `io::Error::source` skips the error it wraps, which
 /// is where rustls reports a rejected certificate.
-fn causes(error: &reqwest::Error) -> impl Iterator<Item = &(dyn StdError + 'static)> {
+pub(crate) fn causes(error: &reqwest::Error) -> impl Iterator<Item = &(dyn StdError + 'static)> {
     std::iter::successors(error.source(), |&cause| {
         match cause
             .downcast_ref::<io::Error>()
