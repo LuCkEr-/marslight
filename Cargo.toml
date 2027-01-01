@@ -88,7 +88,7 @@ opus-pure = { version = "0.2.5", optional = true }
 gilrs = { version = "0.11.2", optional = true }
 
 [target.'cfg(windows)'.dependencies]
-libloading = { version = "0.8", optional = true }
+libloading = { version = "0.9", optional = true }
 # Share CPAL's WASAPI bindings to read the endpoint's channel mask and to
 # schedule the audio threads. Media Foundation and Direct3D decode video.
 windows = { version = "0.62", optional = true, features = [
