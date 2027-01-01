@@ -3744,7 +3744,7 @@ dependencies = [
  "opus-pure",
  "pem",
  "pkg-config",
- "rand 0.8.8",
+ "rand 0.10.4",
  "raw-window-handle",
  "rcgen",
  "reqwest",
